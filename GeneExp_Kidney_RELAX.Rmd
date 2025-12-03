@@ -1,0 +1,577 @@
+---
+title: "Kidney"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+library("swirl")
+#swirl()
+#dt <- load("C:/Users/dell/Downloads/Expression_Matrix.RData")
+dt
+head(bc_rpkm_tmm_log2_data)
+head(metainfo)
+str(metainfo)
+head(rawdata)
+table(metainfo$Scientific_name)
+
+```
+
+
+
+```{r }
+
+target_species <- c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum", "Microcebus_murinus", "Mus_musculus", "Canis_lupus", "Capra_hircus", "Bos_taurus")
+#Subset metainfo for matching species (CREATE A SUBSET OF NEEDED TAXA)
+
+filtered_meta <- metainfo[metainfo$Scientific_name %in% target_species, ]
+
+
+#Match sample names to column names in expression matrix
+
+
+samples_to_keep <- rownames(filtered_meta)
+expr_subset <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% samples_to_keep]
+
+
+
+expr_t <- t(expr_subset)
+
+
+# Keep only genes (columns) with non-zero variance
+expr_t_filtered <- expr_t[, apply(expr_t, 2, var) != 0]
+
+# Now run PCA
+pca <- prcomp(expr_t_filtered, scale. = TRUE)
+
+
+
+```
+
+
+
+
+
+Add Group Labels (ELLSM, BMAL, Typical)
+
+
+```{r }
+#Extract PCA coordinate
+
+pca_df <- as.data.frame(pca$x)
+pca_df$Sample <- rownames(pca_df)
+
+# Join with filtered_meta
+pca_df <- merge(pca_df, filtered_meta, by.x = "Sample", by.y = "row.names")
+
+
+
+
+pca_df$Group <- dplyr::case_when(
+  pca_df$Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum") ~ "ELLSM",
+  pca_df$Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis") ~ "BMAL",
+  TRUE ~ "Reference"
+)
+
+
+
+```
+
+
+
+  PLOT PCA
+  
+  
+```{r }
+
+library(ggplot2)
+library(ggrepel)
+
+ggplot(pca_df, aes(x = PC1, y = PC2, color = Group, shape = Organ)) +
+  geom_point(size = 3) +
+  theme_minimal() +
+  labs(title = "PCA of Expression Data",
+       x = paste0("PC1 (", round(summary(pca)$importance[2, 1]*100, 1), "% variance)"),
+       y = paste0("PC2 (", round(summary(pca)$importance[2, 2]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Reference" = "#7570b3"))
+
+
+
+#ggsave("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_plot.png", width = 8, height = 6, dpi = 600)
+
+
+```
+
+
+
+
+PLOT PCA FOR KIDNEY ORGAN
+
+```{r }
+
+
+kidney_meta <- filtered_meta[filtered_meta$Organ == "Kidney", ]
+kidney_samples <- rownames(kidney_meta)
+expr_kidney <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% kidney_samples]
+
+#TRanspose
+
+expr_kidney_t <- t(expr_kidney)
+expr_kidney_t <- expr_kidney_t[, apply(expr_kidney_t, 2, var) > 0]  # Remove constant genes
+
+
+#Run PCA
+
+
+pca_kidney <- prcomp(expr_kidney_t, scale. = TRUE)
+
+
+
+#PREPARE METADATA and Plot
+
+
+
+pca_kidney_df <- as.data.frame(pca_kidney$x)
+pca_kidney_df$Sample <- rownames(pca_kidney_df)
+
+# Merge with metadata
+pca_kidney_df <- merge(pca_kidney_df, kidney_meta, by.x = "Sample", by.y = "row.names")
+
+# Assign Group
+pca_kidney_df$Group <- dplyr::case_when(
+  pca_kidney_df$Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum") ~ "ELLSM",
+  pca_kidney_df$Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis") ~ "BMAL",
+  TRUE ~ "Reference"
+)
+
+
+#PLOT
+
+
+
+ggplot(pca_kidney_df, aes(x = PC1, y = PC2, color = Group)) +
+  geom_point(size = 3) +
+  theme_minimal() +
+  labs(title = "Kidney PCA",
+       x = paste0("PC1 (", round(summary(pca_kidney)$importance[2, 1]*100, 1), "% variance)"),
+       y = paste0("PC2 (", round(summary(pca_kidney)$importance[2, 2]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Reference" = "#7570b3"))
+
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_kidney_plot.png", width = 8, height = 6, dpi = 600)
+
+#################################TRY PLOT LABEL########################################################
+
+
+ggplot(pca_kidney_df, aes(x = PC1, y = PC2, color = Group)) +
+  geom_point(size = 3) +
+  geom_text_repel(aes(label = Scientific_name), size = 3, max.overlaps = 100) +  # <-- Add this line
+  theme_minimal() +
+  labs(title = "Kidney PCA",
+       x = paste0("PC1 (", round(summary(pca_kidney)$importance[2, 1]*100, 1), "% variance)"),
+       y = paste0("PC2 (", round(summary(pca_kidney)$importance[2, 2]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Reference" = "#7570b3"))
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_kidney_label.png", width = 8, height = 6, dpi = 600)
+```
+
+  
+
+
+
+
+DEGs ACROSS GROUPS: ELLSM, BMAL, and Typical
+
+
+```{r }
+
+# Add Group information
+filtered_meta$Group <- dplyr::case_when(
+  filtered_meta$Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum") ~ "ELLSM",
+  filtered_meta$Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis") ~ "BMAL",
+  TRUE ~ "Typical"
+)
+
+
+
+#SUBSET
+
+# Keep only kidney (or other organ of interest)
+kidney_meta <- filtered_meta[filtered_meta$Organ == "Kidney", ]
+kidney_samples <- rownames(kidney_meta)
+expr_kidney <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% kidney_samples]
+
+# Ensure column order of expression matches rows in metadata
+kidney_meta <- kidney_meta[match(colnames(expr_kidney), rownames(kidney_meta)), ]
+
+
+
+#Run Limma
+
+
+#BiocManager::install("limma")
+library(limma)
+
+# Create model matrix
+group_factor <- factor(kidney_meta$Group)
+design <- model.matrix(~ 0 + group_factor)
+colnames(design) <- levels(group_factor)
+
+# Fit model
+fit <- lmFit(expr_kidney, design)
+
+contrast_matrix <- makeContrasts(
+  BMALvsELLSM = BMAL - ELLSM,
+  BMALvsTypical = BMAL - Typical,
+  ELLSMvsTypical = ELLSM - Typical,
+  levels = design
+)
+
+#Typical; ELLSM; BMAL
+
+
+
+fit2 <- contrasts.fit(fit, contrast_matrix)
+fit2 <- eBayes(fit2)
+
+deg_bmal_kidney_ellsm <- topTable(fit2, coef = "BMALvsELLSM", number = Inf, adjust.method = "fdr")
+deg_bmal_kidney_typical <- topTable(fit2, coef = "BMALvsTypical", number = Inf, adjust.method = "fdr")
+deg_ellsm_kidney_typical <- topTable(fit2, coef = "ELLSMvsTypical", number = Inf, adjust.method = "fdr")
+
+#fit2 <- contrasts.fit(fit, contrast_matrix)
+#fit2 <- eBayes(fit2)
+
+# Top DEGs
+#deg_bmal_kidney_ellsm <- topTable(fit2, coef = "BMALvsTypical", number = Inf, adjust = "fdr")
+head(deg_bmal_kidney_ellsm)
+head(deg_bmal_kidney_typical)
+head(deg_ellsm_kidney_typical)
+
+
+
+
+#You can apply a threshold (e.g., adjusted p-value < 0.05 and |log2FC| ≥ 1):
+
+sig_deg_kidney_be <- deg_bmal_kidney_ellsm[
+  deg_bmal_kidney_ellsm$adj.P.Val < 0.05 & abs(deg_bmal_kidney_ellsm$logFC) >= 1,
+]
+
+
+#write.csv(sig_deg_kidney_be, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_BMAL_kidney_ELLSM.csv", row.names = TRUE)
+
+
+
+
+
+# Top DEGs
+#deg_bmal_kidney_ellsm <- topTable(fit2, coef = "BMALvsTypical", number = Inf, adjust = "fdr")
+head(deg_bmal_kidney_ellsm)
+head(deg_bmal_kidney_typical)
+head(deg_ellsm_kidney_typical)
+
+
+
+
+#You can apply a threshold (e.g., adjusted p-value < 0.05 and |log2FC| ≥ 1):
+
+sig_deg_kidney_be <- deg_bmal_kidney_ellsm[
+  deg_bmal_kidney_ellsm$adj.P.Val < 0.05 & abs(deg_bmal_kidney_ellsm$logFC) >= 1,
+]
+
+
+sig_deg_kidney_bt <- deg_bmal_kidney_typical[
+  deg_bmal_kidney_typical$adj.P.Val < 0.05 & abs(deg_bmal_kidney_typical$logFC) >= 1,
+]
+
+
+sig_deg_kidney_et <- deg_ellsm_kidney_typical[
+  deg_ellsm_kidney_typical$adj.P.Val < 0.05 & abs(deg_ellsm_kidney_typical$logFC) >= 1,
+]
+
+
+write.csv(sig_deg_kidney_be, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_BMAL_kidney_ELLSM_kidney.csv", row.names = TRUE)
+
+write.csv(sig_deg_kidney_bt, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_BMAL_kidney_Typical_kidney.csv", row.names = TRUE)
+
+write.csv(sig_deg_kidney_et, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_ELLSM_kidney_Typical_kidney.csv", row.names = TRUE)
+
+
+```
+
+
+
+VOLCANO/HEATMAP FOR ELLSM AND TYPICAL
+
+
+```{r }
+
+library(ggplot2)
+library(pheatmap)
+
+# Add significance labels
+deg_ellsm_kidney_typical$threshold <- as.factor(
+  ifelse(deg_ellsm_kidney_typical$adj.P.Val < 0.05 & abs(deg_ellsm_kidney_typical$logFC) >= 1, "Significant", "Not Significant")
+)
+
+# Create plot
+ggplot(deg_ellsm_kidney_typical, aes(x = logFC, y = -log10(adj.P.Val), color = threshold)) +
+  geom_point(alpha = 0.6, size = 1.8) +
+  scale_color_manual(values = c("Significant" = "#d95f02", "Not Significant" = "grey70")) +
+  theme_minimal() +
+  labs(title = "Volcano Plot: ELLSM vs Typical",
+       x = "Log2 Fold Change",
+       y = "-Log10 Adjusted P-Value") +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "grey40") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
+  theme(legend.title = element_blank())
+
+
+
+
+
+#HEATMAP FOR ELLSM vs TYPICAL
+
+top50_genes_et <- head(sig_deg_kidney_et[order(sig_deg_kidney_et$adj.P.Val), ], 50)
+top50_gene_names <- rownames(top50_genes_et)
+
+expr_top50 <- bc_rpkm_tmm_log2_data[top50_gene_names, rownames(kidney_meta)]
+
+#########################################################################
+#if (!requireNamespace("biomaRt", quietly = TRUE))
+#  install.packages("BiocManager")
+#BiocManager::install("biomaRt")
+
+library(biomaRt)
+
+#Let's setup the Ensembl Annotation
+#Use the Ensembl human dataset
+ensembl <- useMart("ensembl", dataset = "hsapiens_gene_ensembl")
+
+
+
+# Clean Ensembl IDs
+ensembl_ids <- rownames(expr_top50)
+ensembl_ids_clean <- gsub("\\.\\d+$", "", ensembl_ids)
+
+# Query Ensembl
+gene_mapping <- getBM(
+  attributes = c("ensembl_gene_id", "hgnc_symbol"),
+  filters = "ensembl_gene_id",
+  values = ensembl_ids_clean,
+  mart = ensembl
+)
+
+# Remove mappings without gene symbols
+gene_mapping <- gene_mapping[gene_mapping$hgnc_symbol != "", ]
+
+# Match Ensembl IDs (cleaned) to gene symbols
+mapped_symbols <- gene_mapping$hgnc_symbol[match(ensembl_ids_clean, gene_mapping$ensembl_gene_id)]
+
+# Keep only rows that were successfully mapped
+valid_indices <- which(!is.na(mapped_symbols))
+
+# Subset expr_top50 and assign new row names
+expr_top50_mapped <- expr_top50[valid_indices, ]
+rownames(expr_top50_mapped) <- mapped_symbols[valid_indices]
+
+
+
+
+
+#########################################################################
+# Z-score normalization (optional)
+expr_scaled <- t(scale(t(expr_top50)))
+
+
+# Create annotation
+annotation_col <- data.frame(
+  Group = factor(kidney_meta$Scientific_name,
+                 levels = c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum",
+                            "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",
+                            "Typical"))
+)
+rownames(annotation_col) <- rownames(kidney_meta)
+
+
+expr_scaled <- t(scale(t(expr_top50_mapped)))
+
+tiff("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_kidney_DEGs_Heatmap_ET.tiff", width = 4000, height = 3200, res = 600, compression = "lzw")
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top Kidney DEGs Across ELLSM, BMAL, and Typical Groups")
+dev.off()
+
+#########################
+
+pdf("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Kidney_DEGs_Heatmap_ET.pdf", width = 10, height = 8)
+#jpeg("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_kidney_DEGs_Heatmap1_ET.png", width = 4000, height = 3400, res = 600)
+#tiff("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_kidney_DEGs_Heatmap_ET.tiff", width = 4000, height = 3200, res = 600, compression = "lzw")
+
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top Kidney DEGs Across ELLSM, BMAL, and Typical Groups")
+dev.off()
+
+##########################
+
+```
+
+
+BMAL vs TYPICAL
+
+```{r }
+
+
+library(ggplot2)
+library(pheatmap)
+
+# Add significance labels
+deg_bmal_kidney_typical$threshold <- as.factor(
+  ifelse(deg_bmal_kidney_typical$adj.P.Val < 0.05 & abs(deg_bmal_kidney_typical$logFC) >= 1, "Significant", "Not Significant")
+)
+
+# Create plot
+ggplot(deg_bmal_kidney_typical, aes(x = logFC, y = -log10(adj.P.Val), color = threshold)) +
+  geom_point(alpha = 0.6, size = 1.8) +
+  scale_color_manual(values = c("Significant" = "#d95f02", "Not Significant" = "grey70")) +
+  theme_minimal() +
+  labs(title = "Volcano Plot: BMAL vs Typical",
+       x = "Log2 Fold Change",
+       y = "-Log10 Adjusted P-Value") +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "grey40") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
+  theme(legend.title = element_blank())
+
+
+
+
+
+#HEATMAP FOR ELLSM vs TYPICAL
+
+top50_genes_bt <- head(sig_deg_kidney_bt[order(sig_deg_kidney_bt$adj.P.Val), ], 50)
+top50_gene_names <- rownames(top50_genes_bt)
+
+expr_top50 <- bc_rpkm_tmm_log2_data[top50_gene_names, rownames(kidney_meta)]
+
+#########################################################################
+#if (!requireNamespace("biomaRt", quietly = TRUE))
+#  install.packages("BiocManager")
+#BiocManager::install("biomaRt")
+
+library(biomaRt)
+
+#Let's setup the Ensembl Annotation
+#Use the Ensembl human dataset
+ensembl <- useMart("ensembl", dataset = "hsapiens_gene_ensembl")
+
+
+
+# Clean Ensembl IDs
+ensembl_ids <- rownames(expr_top50)
+ensembl_ids_clean <- gsub("\\.\\d+$", "", ensembl_ids)
+
+# Query Ensembl
+gene_mapping <- getBM(
+  attributes = c("ensembl_gene_id", "hgnc_symbol"),
+  filters = "ensembl_gene_id",
+  values = ensembl_ids_clean,
+  mart = ensembl
+)
+
+# Remove mappings without gene symbols
+gene_mapping <- gene_mapping[gene_mapping$hgnc_symbol != "", ]
+
+# Match Ensembl IDs (cleaned) to gene symbols
+mapped_symbols <- gene_mapping$hgnc_symbol[match(ensembl_ids_clean, gene_mapping$ensembl_gene_id)]
+
+# Keep only rows that were successfully mapped
+valid_indices <- which(!is.na(mapped_symbols))
+
+# Subset expr_top50 and assign new row names
+expr_top50_mapped <- expr_top50[valid_indices, ]
+rownames(expr_top50_mapped) <- mapped_symbols[valid_indices]
+
+
+
+
+
+#########################################################################
+# Z-score normalization (optional)
+expr_scaled <- t(scale(t(expr_top50)))
+
+
+# Create annotation
+annotation_col <- data.frame(
+  Group = factor(kidney_meta$Scientific_name,
+                 levels = c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum",
+                            "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",
+                            "Typical"))
+)
+rownames(annotation_col) <- rownames(kidney_meta)
+
+
+expr_scaled <- t(scale(t(expr_top50_mapped)))
+
+
+
+tiff("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_kidney_DEGs_Heatmap_BT.tiff", width = 4000, height = 3200, res = 600, compression = "lzw")
+
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top Kidney DEGs Across ELLSM, BMAL, and Typical")
+dev.off()
+
+#########################
+
+pdf("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Kidney_DEGs_Heatmap_BT.pdf", width = 10, height = 8)
+#jpeg("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_kidney_DEGs_Heatmap1_ET.png", width = 4000, height = 3400, res = 600)
+#tiff("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_kidney_DEGs_Heatmap_ET.tiff", width = 4000, height = 3200, res = 600, compression = "lzw")
+
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top Kidney DEGs Across ELLSM, BMAL, and Typical Groups")
+dev.off()
+
+
+
+```
+
+
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.

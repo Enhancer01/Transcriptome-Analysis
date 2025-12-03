@@ -1,0 +1,642 @@
+---
+title: "BMAL and ELLSM shared significant genes Enrichment Analysis"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+ego_bmal <- enrichGO(gene = entrez_bmal$ENTREZID, OrgDb = org.Hs.eg.db,
+                     ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE) #BP", "MF", "CC", "ALL
+
+ego_ellsm <- enrichGO(gene = entrez_ellsm$ENTREZID, OrgDb = org.Hs.eg.db,
+                       ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE) #BP", "MF", "CC", "ALL
+
+
+top_bmal <- ego_bmal@result %>%
+  arrange(p.adjust) %>%
+  head(10) %>%
+  mutate(Group = "BMAL")
+
+top_ellsm <- ego_ellsm@result %>%
+  arrange(p.adjust) %>%
+  head(10) %>%
+  mutate(Group = "ELLSM")
+
+combined_top <- bind_rows(top_bmal, top_ellsm)
+
+```
+
+
+
+
+
+
+library(ggplot2)
+
+pMF <- ggplot(combined_top, aes(x = -log10(p.adjust), y = reorder(Description, -log10(p.adjust)), fill = Group)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  labs(x = expression(-log[10]~"(adjusted p-value)"),
+       y = "GO Biological Process",
+       title = "Top Enriched Pathways Comparison") +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e")) +
+  theme(legend.position = "top",
+        axis.text.y = element_text(size = 10))
+
+# Save as PNG and PDF
+ggsave("RELAX_BMAL_Plot_MF.png", plot = pMF, width = 10, height = 6, dpi = 600)
+ggsave("RELAX_BMAL_Plot_MF.pdf", plot = pMF, width = 10, height = 6)
+
+
+
+
+
+
+
+GO: MOLECULAR FUNCTION
+
+
+```{r }
+
+####################################################################
+
+
+
+library(ggplot2)
+library(dplyr)
+
+# Add label to separate
+combined_top$Group <- factor(combined_top$Group, levels = c("BMAL", "ELLSM"))
+
+# Add a dummy spacer row
+spacer <- data.frame(
+  Description = " ",  # Blank label
+  p.adjust = NA,
+  Group = "Spacer"
+)
+
+# Combine with spacer
+combined_sep <- bind_rows(
+  combined_top %>% filter(Group == "BMAL"),
+  spacer,
+  combined_top %>% filter(Group == "ELLSM")
+)
+
+# Add a custom y-axis order
+combined_sep$Description <- factor(combined_sep$Description, 
+  levels = rev(unique(combined_sep$Description)))
+
+# Plot
+p_sep <- ggplot(combined_sep, aes(x = -log10(p.adjust), y = Description, fill = Group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = c("BMAL" = "#17becf", "ELLSM" = "#bcbd22", "Spacer" = NA)) +
+  labs(x = expression(-log[10]~"(adjusted p-value)"),
+       y = "GO Molecular Function",
+       title = "Top Enriched Pathways (BMAL vs ELLSM)") +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5),
+    panel.grid.major.y = element_blank()
+  ) ##2ca02c; 1f77b4; #ff7f0e; #9467bd
+
+# Save
+ggsave("RELAX_BMAL_ELLSM_MF1.png", plot = p_sep, width = 10, height = 7, dpi = 600)
+ggsave("RELAX_BMAL_ELLSM_MF1.pdf", plot = p_sep, width = 10, height = 7)
+
+
+```
+
+
+CELLULAR COMPONENT
+
+```{r }
+
+library(ggplot2)
+library(dplyr)
+
+# Prepare factor levels BEFORE adding spacer
+combined_top$Group <- factor(combined_top$Group, levels = c("BMAL", "ELLSM"))
+
+# Create a spacer with same columns (including Description and Group)
+spacer <- data.frame(
+  Description = " ",  # Empty row creates separation
+  p.adjust = 1,       # Dummy p-value (won’t be shown)
+  Group = "Spacer"
+)
+
+# Combine with spacer row
+combined_sep <- bind_rows(
+  combined_top %>% filter(Group == "BMAL"),
+  spacer,
+  combined_top %>% filter(Group == "ELLSM")
+)
+
+# Set factor levels for Group and Description again
+combined_sep$Group <- factor(combined_sep$Group, levels = c("BMAL", "Spacer", "ELLSM"))
+
+# Description factor (keep the y-axis order clean)
+combined_sep$Description <- factor(combined_sep$Description, 
+                                   levels = rev(unique(combined_sep$Description)))
+
+# Plot
+p_sep <- ggplot(combined_sep, aes(x = -log10(p.adjust), y = Description, fill = Group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = c("BMAL" = "#9467bd", "ELLSM" = "#d62728", "Spacer" = NA)) +
+  labs(x = expression(-log[10]~"(adjusted p-value)"),
+       y = "GO Cellular Component",
+       title = "Top Enriched Pathways (BMAL vs ELLSM)") +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5),
+    panel.grid.major.y = element_blank()
+  )
+
+# Save
+ggsave("RELAX_BMAL_ELLSM_CC1.png", plot = p_sep, width = 10, height = 7, dpi = 600)
+ggsave("RELAX_BMAL_ELLSM_CC1.pdf", plot = p_sep, width = 10, height = 7)
+
+
+
+```
+
+
+CHECK FOR SIGNIFICANT GENE OVERLAP BETWEEN BMAL AND ELLSM
+
+
+
+
+```{r }
+
+# Filter for significant genes in each group
+sig_bmal_genes <- df %>%
+  filter(group == "BMAL", p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+sig_ellsm_genes <- df %>%
+  filter(group == "ELLSM", p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+# Find overlapping genes
+shared_genes <- intersect(sig_bmal_genes, sig_ellsm_genes)
+
+# Count and preview
+length(shared_genes)
+head(shared_genes)
+
+
+
+##DRAW A VENN DIAGRAM FOR THE OVERLAPPING GENES
+
+#install.packages("VennDiagram")
+library(VennDiagram)
+
+
+
+
+venn.plot <- venn.diagram(
+  x = list(
+    BMAL = sig_bmal_genes,
+    ELLSM = sig_ellsm_genes
+  ),
+  filename = NULL,
+  fill = c("#DC0000FF", "#3C5488FF"),
+  alpha = 0.6,
+  cex = 1.5,
+  cat.cex = 1.5,
+  cat.pos = 0,
+  cat.dist = 0.05,
+  margin = 0.1
+) # "#DC0000FF", "#3C5488FF"; "#1f77b4", "#ff7f0e"
+
+# Save to file
+png("BMAL_ELLSM_Significant_Genes_Venn1.png", width = 800, height = 800)
+grid.draw(venn.plot)
+dev.off()
+
+show_col(pal_npg("nrc")(10))
+
+show_col(pal_npg("nrc", alpha = 0.6)(10)) # "#DC0000FF", "#3C5488FF"
+
+```
+
+Compare Direction or Strength (e.g., -log10(p-value))
+
+```{r }
+
+# Create a long-format filtered dataframe
+df_shared <- df %>%
+  filter(gene_symbols %in% shared_genes, p.values < 0.05)
+
+# Optional: Make it wide for side-by-side plotting
+df_wide <- df_shared %>%
+  select(gene_symbols, group, p.values) %>%
+  tidyr::pivot_wider(names_from = group, values_from = p.values) %>%
+  mutate(
+    BMAL_log10 = -log10(BMAL),
+    ELLSM_log10 = -log10(ELLSM)
+  )
+
+
+#PLOT THE COMPARISM
+
+library(ggplot2)
+
+ggplot(df_wide, aes(x = BMAL_log10, y = ELLSM_log10)) +
+  geom_point(color = "#2ca02c", size = 3, alpha = 0.7) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(x = "-log10(BMAL p-value)", y = "-log10(ELLSM p-value)",
+       title = "Shared Genes: Significance Comparison") +
+  theme_minimal(base_size = 14)
+
+
+
+```
+
+
+
+
+GENE ENRICHMENT PATHWAY FOR GENES THAT OVERLAP BETWEEN BMAL AND ELLSM
+
+```{r }
+
+
+
+# Intersect gene symbols
+shared_genes <- intersect(sig_bmal_genes, sig_ellsm_genes)
+length(shared_genes)  # Check how many overlaps
+
+
+##Map to Entrez IDs
+
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+# Map to Entrez IDs
+shared_entrez <- bitr(shared_genes,
+                      fromType = "SYMBOL",
+                      toType = "ENTREZID",
+                      OrgDb = org.Hs.eg.db)
+
+head(shared_entrez)
+
+
+
+
+
+##GO enrichment analysis (BP, MF, CC)
+
+library(ggplot2)
+
+go_shared <- enrichGO(gene          = shared_entrez$ENTREZID,
+                      OrgDb         = org.Hs.eg.db,
+                      ont           = "MF",  # Change to MF or CC if needed
+                      pAdjustMethod = "BH",
+                      pvalueCutoff  = 0.05,
+                      readable      = TRUE)
+
+# View top terms
+head(go_shared)
+
+#####################################################################
+
+
+top_shared <- go_shared@result %>%
+  arrange(p.adjust) %>%
+  head(10)
+
+p3 <- ggplot(top_shared, aes(x = -log10(p.adjust), 
+                       y = reorder(Description, -log10(p.adjust)))) +
+  geom_col(fill = "#1f77b4") +
+  labs(x = expression(-log[10]~"(adjusted p-value)"),
+       y = "GO Molecular Function",
+       title = "Enriched Pathways in Shared Significant Genes") +
+  theme_minimal(base_size = 14)
+
+ggsave("overlap_Bmal_Ellsm_Plot_PathwayMF.png", plot = p3, width = 10, height = 6, dpi = 600)
+ggsave("overlap_Bmal_Ellsm_Plot_PathwayMF.pdf", plot = p3, width = 10, height = 6)
+
+
+
+
+
+
+#####################################################################
+
+```
+
+
+KEGG PATHWAY of SHARED SIGNIFICANT GENES
+
+```{r }
+
+
+shared_entrez_clean <- as.character(shared_entrez$ENTREZID)
+
+# Run KEGG enrichment (clean IDs)
+ekegg_shared <- enrichKEGG(
+  gene         = shared_entrez_clean,
+  organism     = 'hsa',
+  pvalueCutoff = 0.05
+)
+
+
+# Map Entrez ID to gene symbols manually
+library(org.Hs.eg.db)
+
+gene_symbols <- AnnotationDbi::select(org.Hs.eg.db,
+                                      keys = shared_entrez_clean,
+                                      columns = c("SYMBOL"),
+                                      keytype = "ENTREZID")
+
+# Merge with KEGG result
+ekegg_result <- ekegg_shared@result
+ekegg_result <- merge(ekegg_result, gene_symbols,
+                      by.x = "geneID", by.y = "ENTREZID", all.x = TRUE)
+
+
+
+
+head(ekegg_result)
+
+
+barplot(ekegg_shared, showCategory = 10, title = "KEGG Enrichment (Shared Genes)")
+
+
+
+# Clean the ENTREZ IDs for KEGG (remove "hsa:" if present)
+#shared_entrez_clean <- shared_entrez$ENTREZID
+
+
+# Now make it readable
+ekegg_shared <- setReadable(ekegg_shared, OrgDb = org.Hs.eg.db)
+
+# View top results
+head(ekegg_shared@result)
+
+
+dim(ekegg_shared@result)
+
+head(ekegg_shared@result, 10)
+
+#barplot(ekegg_shared, showCategory = 10, title = "KEGG Enrichment - Overlap")
+
+
+
+library(ggplot2)
+library(dplyr)
+
+# Clean top pathways (e.g., top 10 by p.adjust)
+kegg_df <- ekegg_shared@result %>%
+  filter(!is.na(p.adjust)) %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(log_padj = -log10(p.adjust),
+         Description = factor(Description, levels = rev(Description)))
+
+# Plot
+ggplot(kegg_df, aes(x = log_padj, y = Description)) +
+  geom_col(fill = "#2ca02c", width = 0.7) +  # greenish color; Nature-style
+  labs(
+    title = "KEGG Pathway Enrichment of Shared Genes",
+    x = expression(-log[10]~"(adjusted p-value)"),
+    y = "KEGG Pathway"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+ggsave("KEGG_Shared_Pathway.png", width = 10, height = 6, dpi = 600)
+ggsave("KEGG_Shared_Pathway.pdf", width = 10, height = 6)
+
+```
+
+
+
+I DID NOT RUN THE KEGG FOR BMAL and ELLSM EARLIER, BELOW IS....
+
+
+
+Run KEGG enrichment for BMAL and ELLSM
+Make sure you have entrez_bmal and entrez_ellsm from earlier:
+
+```{r }
+
+# KEGG for BMAL
+ekegg_bmal <- enrichKEGG(
+  gene = entrez_bmal$ENTREZID,
+  organism = 'hsa',
+  pvalueCutoff = 0.05
+)
+
+# KEGG for ELLSM
+ekegg_ellsm <- enrichKEGG(
+  gene = entrez_ellsm$ENTREZID,
+  organism = 'hsa',
+  pvalueCutoff = 0.05
+)
+
+
+ekegg_bmal <- setReadable(ekegg_bmal, OrgDb = org.Hs.eg.db, keyType = "ENTREZID")
+ekegg_ellsm <- setReadable(ekegg_ellsm, OrgDb = org.Hs.eg.db, keyType = "ENTREZID")
+
+
+head(ekegg_bmal@result, 10)
+head(ekegg_ellsm@result, 10)
+
+```
+
+
+
+
+PLOT Kegg of bmal, ellsm, and shared genes
+
+
+
+```{r }
+
+library(dplyr)
+
+# Extract top 10 for each group
+top_kegg_bmal <- ekegg_bmal@result %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Group = "BMAL")
+
+top_kegg_ellsm <- ekegg_ellsm@result %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Group = "ELLSM")
+
+top_kegg_shared <- ekegg_shared@result %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Group = "Shared")
+
+
+##Add Spacer Row and Combine
+
+
+# Create blank spacer
+spacer <- data.frame(
+  Description = " ", p.adjust = NA, Group = "Spacer",
+  stringsAsFactors = FALSE
+)
+
+combined_sep <- bind_rows(
+  top_bmal,
+  spacer,
+  top_ellsm
+)
+
+###
+
+library(ggplot2)
+
+# Ensure correct order
+combined_sep$Group <- factor(combined_sep$Group, levels = c("BMAL", "Spacer", "ELLSM"))
+combined_sep$Description <- factor(combined_sep$Description, levels = rev(unique(combined_sep$Description)))
+
+# Plot
+p_kegg <- ggplot(combined_sep, aes(x = -log10(p.adjust), y = Description, fill = Group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = c("BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e", "Spacer" = NA)) +
+  labs(
+    x = expression(-log[10]~"(adjusted p-value)"),
+    y = "KEGG Pathway",
+    title = "KEGG Enrichment: BMAL vs ELLSM"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5),
+    panel.grid.major.y = element_blank()
+  )
+
+# Save plot
+ggsave("RELAX_BMAL_ELLSM_KEGG_Pathway.png", plot = p_kegg, width = 10, height = 7, dpi = 600)
+ggsave("RELAX_BMAL_ELLSM_KEGG_Pathway.pdf", plot = p_kegg, width = 10, height = 7)
+
+
+####PLOT THE GGPLOT2
+
+
+
+
+library(ggplot2)
+
+ggplot(combined_kegg, aes(x = log_padj, y = Description, fill = Group)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  labs(
+    title = "KEGG Pathway Enrichment: BMAL vs ELLSM vs Shared",
+    x = expression(-log[10]~"(adjusted p-value)"),
+    y = "KEGG Pathway"
+  ) +
+  scale_fill_manual(
+    values = c("BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e", "Shared" = "#2ca02c")  # Nature colors
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    legend.position = "top",
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+
+
+
+```
+
+
+KEGG OF BMAL
+
+```{r }
+
+# Get top 10 BMAL KEGG pathways
+top_kegg_bmal <- ekegg_bmal@result %>%
+  arrange(p.adjust) %>%
+  head(10)
+
+# Ensure ordering
+top_kegg_bmal$Description <- factor(top_kegg_bmal$Description, levels = rev(top_kegg_bmal$Description))
+
+# Plot
+p_kegg_bmal <- ggplot(top_kegg_bmal, aes(x = -log10(p.adjust), y = Description)) +
+  geom_col(fill = "#1f77b4", width = 0.7) +
+  labs(
+    title = "Top KEGG Pathways - BMAL",
+    x = expression(-log[10]~"(adjusted p-value)"),
+    y = "Pathway"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+# Save
+ggsave("BMAL_KEGG_Pathways.png", plot = p_kegg_bmal, width = 10, height = 6, dpi = 600)
+ggsave("BMAL_KEGG_Pathways.pdf", plot = p_kegg_bmal, width = 10, height = 6)
+
+
+
+```
+
+KEGG OF ELLSM
+
+
+```{r }
+# Get top 10 ELLSM KEGG pathways
+top_kegg_ellsm <- ekegg_ellsm@result %>%
+  arrange(p.adjust) %>%
+  head(10)
+
+# Ensure ordering
+top_kegg_ellsm$Description <- factor(top_kegg_ellsm$Description, levels = rev(top_kegg_ellsm$Description))
+
+# Plot
+p_kegg_ellsm <- ggplot(top_kegg_ellsm, aes(x = -log10(p.adjust), y = Description)) +
+  geom_col(fill = "#ff7f0e", width = 0.7) +
+  labs(
+    title = "Top KEGG Pathways - ELLSM",
+    x = expression(-log[10]~"(adjusted p-value)"),
+    y = "Pathway"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+# Save
+ggsave("ELLSM_KEGG_Pathways.png", plot = p_kegg_ellsm, width = 10, height = 6, dpi = 600)
+ggsave("ELLSM_KEGG_Pathways.pdf", plot = p_kegg_ellsm, width = 10, height = 6)
+
+
+
+
+
+
+
+
+
+```
+
+
+
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.

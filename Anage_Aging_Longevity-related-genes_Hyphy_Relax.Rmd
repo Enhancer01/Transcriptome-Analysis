@@ -1,0 +1,812 @@
+---
+title: "Anage_Aging&Longevity-related-genes_Hyphy_Relax"
+author: "Olatunde Omotoso"
+date: "2025-06-13"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+#knitr root.dir
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r }
+#summary(cars)
+
+
+#NATURE COLOR PALLETE
+#install.packages("ggsci")
+library("ggsci")
+library("ggplot2")
+library("gridExtra")
+
+
+
+library("scales")
+show_col(pal_npg("nrc")(10))
+
+show_col(pal_npg("nrc", alpha = 0.6)(10))
+
+#"#4DBBD5FF"    "#00A087FF"  "#E64B35FF"
+
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r}
+setwd("C:/Users/hp/Documents/Analysis_Evo/AnAge_genes_Hyphy_Results/")
+dir()
+#install.packages("tidyverse")
+library(tidyverse)
+
+# Load data
+bmal <- read.delim("C:/Users/hp/Documents/Analysis_Evo/AnAge_genes_Hyphy_Results/Bmal_relax_with_symbols_with_header.txt", header = TRUE)
+ellsm <- read.delim("C:/Users/hp/Documents/Analysis_Evo/AnAge_genes_Hyphy_Results/Ellsm_relax_with_symbols_with_header.txt", header = TRUE)
+
+# Add group info
+bmal$group <- "BMAL"
+ellsm$group <- "ELLSM"
+
+# Combine
+df <- bind_rows(bmal, ellsm)
+
+# Optional: remove NA or infinite p-values
+df <- df %>% filter(!is.na(p.values), is.finite(p.values))
+
+```
+
+
+
+
+Volcano-style Plot
+Highlight significant genes (e.g., p < 0.05)
+
+
+
+
+```{r }
+# p_advaj <- df$p.values <= 0.05
+#Add significance labels
+df <- df %>%
+  mutate(sig = ifelse(p.values < 0.05, "Significant", "Not significant"))
+
+# Volcano-style: negative log10 p-value
+ggplot(df, aes(x = group, y = -log10(p.values), color = sig)) +
+  geom_jitter(width = 0.2, height = 0, size = 2.5, alpha = 0.8) +
+  scale_color_manual(values = c("Significant" = "#D95A00", "Not significant" = "gray40")) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
+  labs(y = expression(-log[10]~"(RELAX p-value)"), x = "", color = "Status") +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "top")
+
+##D55E00
+
+
+
+
+
+###################################
+
+library(dplyr)
+library(ggplot2)
+
+# Add significance labels and log-p
+df <- df %>%
+  mutate(
+    sig = ifelse(p.values < 0.05, "Significant", "Not significant"),
+    logp = -log10(p.values),
+    logp_capped = ifelse(logp > 20, 20, logp)  # cap at y=10 for visualization
+  )
+
+# Plot with capped y-axis
+ggplot(df, aes(x = group, y = logp_capped, color = sig)) +
+  geom_jitter(width = 0.2, height = 0, size = 2.5, alpha = 0.8) +
+  scale_color_manual(values = c("Significant" = "#D55E00", "Not significant" = "gray")) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
+  labs(y = expression(-log[10]~"(RELAX p-value)"), x = "", color = "Status") +
+  scale_y_continuous(limits = c(0, 10), expand = expansion(mult = c(0, 0.05))) +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "top")
+
+
+
+```
+
+```{r }
+
+
+
+# Add significance labels
+df <- df %>%
+  mutate(sig = ifelse(p.values < 0.05, "Significant", "Not significant"))
+
+# Volcano-style: negative log10 p-value
+ggplot(df, aes(x = group, y = -log10(p.values), color = sig)) +
+  geom_jitter(width = 0.2, height = 0, size = 2.5, alpha = 0.8) +
+  scale_color_manual(values = c("Significant" = "#D95A00", "Not significant" = "gray40")) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
+  labs(y = expression(-log[10]~"(RELAX p-value)"), x = "", color = "Status") +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "top") +
+  ylim(0, 19)  # Extend y-axis limit to 20
+
+
+
+
+```
+
+
+
+
+
+Highlight Top Genes
+Showcase top 10 significant hits per group (annotate genes)
+
+```{r }
+
+library(ggplot2)
+library(dplyr)
+#install.packages("ggrepel")
+library(ggrepel)
+
+# Add significance labels
+df <- df %>%
+  mutate(sig = ifelse(p.values < 0.05, "Significant", "Not significant"),
+         neg_log10_p = -log10(p.values))
+
+# Identify top 10 genes with smallest p-values (i.e., highest -log10(p))
+top_genes <- df %>%
+  arrange(p.values) %>%
+  slice_head(n = 10)
+
+# Plot
+ggplot(df, aes(x = group, y = neg_log10_p, color = sig)) +
+  geom_jitter(width = 0.2, height = 0, size = 2.5, alpha = 0.8) +
+  geom_text_repel(data = top_genes, aes(label = gene_symbols),
+                  size = 3.5, max.overlaps = 100, box.padding = 0.3) +
+  scale_color_manual(values = c("Significant" = "#D95A00", "Not significant" = "gray40")) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
+  labs(y = expression(-log[10]~"(RELAX p-value)"), x = "", color = "Status") +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "top") +
+  ylim(0, 20)  # Cap y-axis
+
+
+
+```
+
+
+SHOW THE TOP 10 GENES
+
+```{r }
+
+library(ggplot2)
+library(dplyr)
+library(ggrepel)
+
+# Add significance and capped -log10(p) column
+df <- df %>%
+  mutate(sig = ifelse(p.values < 0.05, "Significant", "Not significant"),
+         neg_log10_p = -log10(p.values),
+         neg_log10_p_capped = ifelse(neg_log10_p > 20, 20, neg_log10_p))
+
+# Top 10 genes (highest -log10(p))
+top_genes <- df %>%
+  arrange(p.values) %>%
+  slice_head(n = 10)
+
+# Plot
+ggplot(df, aes(x = group, y = neg_log10_p_capped, color = sig)) +
+  geom_jitter(width = 0.2, height = 0, size = 2.5, alpha = 0.8) +
+  geom_text_repel(data = top_genes, aes(label = gene_symbols),
+                  size = 3.5, max.overlaps = 100, box.padding = 0.3,
+                  min.segment.length = 0) +
+  scale_color_manual(values = c("Significant" = "#D95A00", "Not significant" = "gray40")) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
+  labs(y = expression(-log[10]~"(RELAX p-value)"), x = "", color = "Status") +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "top") +
+  ylim(0, 20)
+
+
+
+
+```
+
+
+STILL LOOKING FOR THE TOP 10 GENES
+
+
+```{r }
+
+library(ggplot2)
+library(dplyr)
+library(ggrepel)
+
+# Prepare data
+df <- df %>%
+  mutate(sig = ifelse(p.values < 0.05, "Significant", "Not significant"),
+         neg_log10_p = -log10(p.values),
+         neg_log10_p_capped = ifelse(neg_log10_p > 20, 20, neg_log10_p))
+
+# 🔧 Get top 10 per group
+top_genes <- df %>%
+  group_by(group) %>%
+  arrange(p.values) %>%
+  slice_head(n = 10) %>%
+  ungroup()
+
+# 📊 Plot
+p <- ggplot(df, aes(x = group, y = neg_log10_p_capped, color = sig)) +
+  geom_jitter(width = 0.2, height = 0, size = 2.5, alpha = 0.8) +
+  geom_text_repel(data = top_genes, aes(label = gene_symbols),
+                  size = 3.5, max.overlaps = 100, box.padding = 0.3,
+                  min.segment.length = 0) +
+  scale_color_manual(values = c("Significant" = "#E64B35FF", "Not significant" = "gray")) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "black") +
+  labs(y = expression(-log[10]~"(RELAX p-value)"), x = "", color = "Status") +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "top") +
+  ylim(0, 20)
+
+#D55E00
+#"4DBBD5FF"    #00A087FF
+##F39B7F
+#"#E64B35FF"
+# Print the plot
+print(p)
+
+# Save as PNG and PDF
+ggsave("RELAX_BMAL_ELLSM_Plot_natvem.png", plot = p, width = 10, height = 6, dpi = 600)
+ggsave("RELAX_BMAL_ELLSM_Plot_natvem.pdf", plot = p, width = 10, height = 6)
+
+
+
+
+```
+
+
+
+
+Pathway enrichment using clusterProfiler on significant gene symbols
+
+```{r }
+
+#
+#if (!requireNamespace("org.Hs.eg.db", quietly = TRUE)) BiocManager::install("org.Hs.eg.db")
+
+
+#if (!require("BiocManager", quietly = TRUE))
+ #   install.packages("BiocManager")
+
+#BiocManager::install("org.Hs.eg.db")
+
+#install.packages("gson")
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+#if (!requireNamespace("clusterProfiler", quietly = TRUE)) install.packages("clusterProfiler")
+
+#install.packages("devtools")
+library(devtools)
+pkgbuild::find_rtools()
+
+
+#file.edit("~/.Renviron")
+
+#Sys.setenv(PATH = paste("C:/rtools45/usr/bin", Sys.getenv("PATH"), sep = ";"))
+
+#PATH="C:/rtools45/usr/bin;${PATH}"
+
+
+.rs.restartR()
+
+
+#if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
+#BiocManager::install("clusterProfiler")
+#BiocManager::install("org.Hs.eg.db")
+
+
+
+```
+
+
+
+
+
+```{r }
+#BiocManager::install("ReactomePA")
+
+library(ReactomePA)
+
+ereactome <- enrichPathway(gene = entrez_ids$ENTREZID,
+                           organism = "human",
+                           pvalueCutoff = 0.05,
+                           readable = TRUE)
+
+
+
+
+
+```
+
+
+
+
+
+```{r }
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(dplyr)
+
+
+
+# Filter significant genes
+sig_genes <- df %>%
+  filter(p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+# Map gene symbols to Entrez IDs
+entrez_ids <- bitr(sig_genes,
+                   fromType = "SYMBOL",
+                   toType = "ENTREZID",
+                   OrgDb = org.Hs.eg.db)
+
+# GO enrichment
+ego <- enrichGO(gene = entrez_ids$ENTREZID,
+                OrgDb = org.Hs.eg.db,
+                ont = "BP",
+                pAdjustMethod = "BH",
+                pvalueCutoff = 0.05,
+                readable = TRUE)
+
+# View top GO results
+head(ego)
+
+# KEGG enrichment
+ekegg <- enrichKEGG(gene = entrez_ids$ENTREZID,
+                    organism = 'hsa',
+                    pvalueCutoff = 0.05)
+
+# Plot top results
+barplot(ego, showCategory = 10, title = "GO Biological Process")
+
+
+# Open PNG device
+png("go_biological_process_barplot.png", width = 1200, height = 800, res = 600)
+
+# Generate plot
+barplot(ego, showCategory = 10, title = "GO Biological Process")
+
+# Close device
+dev.off()
+
+pdf("go_biological_process_barplot.pdf", width = 8, height = 6)
+barplot(ego, showCategory = 10, title = "GO Biological Process")
+dev.off()
+
+
+
+
+```
+
+```{r }
+
+
+
+# Load BMAL results
+#df_bmal <- read.delim("Bmal_relax_with_symbols_with_header.txt", header = TRUE, sep = "\t")
+
+# Load ELLSM results
+#df_ellsm <- read.delim("Ellsm_relax_with_symbols_with_header.txt", header = TRUE, sep = "\t")
+
+
+# BMAL
+sig_bmal <- bmal %>%
+  filter(p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+entrez_bmal <- bitr(sig_bmal, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+# ELLSM
+sig_ellsm <- ellsm %>%
+  filter(p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+entrez_ellsm <- bitr(sig_ellsm, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+
+
+#Then run GO enrichment for each:
+
+
+ego_bmal <- enrichGO(gene = entrez_bmal$ENTREZID, OrgDb = org.Hs.eg.db,
+                     ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE)
+
+ego_ellsm <- enrichGO(gene = entrez_ellsm$ENTREZID, OrgDb = org.Hs.eg.db,
+                      ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE)
+
+
+
+ego_bmal_MF <- enrichGO(gene = entrez_bmal$ENTREZID, OrgDb = org.Hs.eg.db,
+                     ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE) #BP", "MF", "CC", "ALL
+
+ego_ellsm_MF <- enrichGO(gene = entrez_ellsm$ENTREZID, OrgDb = org.Hs.eg.db,
+                       ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE) #BP", "MF", "CC", "ALL
+
+
+top_bmal <- ego_bmal_MF@result %>%
+  arrange(p.adjust) %>%
+  head(10) %>%
+  mutate(Group = "BMAL")
+
+top_ellsm <- ego_ellsm_MF@result %>%
+  arrange(p.adjust) %>%
+  head(10) %>%
+  mutate(Group = "ELLSM")
+
+combined_top <- bind_rows(top_bmal, top_ellsm)
+
+```
+
+
+```{r }
+
+##################################################
+
+
+library(ggplot2)
+
+p2 <- ggplot(combined_top, aes(x = -log10(p.adjust), y = reorder(Description, -log10(p.adjust)), fill = Group)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  labs(x = expression(-log[10]~"(adjusted p-value)"),
+       y = "GO Biological Process",
+       title = "Top Enriched Pathways Comparison") +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e")) +
+  theme(legend.position = "top",
+        axis.text.y = element_text(size = 10))
+
+# Save as PNG and PDF
+#ggsave("RELAX_BMAL_Plot_PathwayEnrich.png", plot = p2, width = 10, height = 6, dpi = 600)
+#ggsave("RELAX_BMAL_Plot_PathwayEnrich.pdf", plot = p2, width = 10, height = 6)
+
+
+
+########################################
+
+#install.packages("ggimage")  # if not yet installed
+#install.packages("magick")
+library(ggimage)
+
+
+```
+
+
+VERY IMPORTANT_REQUIRED
+
+```{r }
+
+
+library(ggplot2)
+library(dplyr)
+
+# Add label to separate
+combined_top$Group <- factor(combined_top$Group, levels = c("BMAL", "ELLSM"))
+
+# Add a dummy spacer row
+spacer <- data.frame(
+  Description = " ",  # Blank label
+  p.adjust = NA,
+  Group = "Spacer"
+)
+
+# Combine with spacer
+combined_sep <- bind_rows(
+  combined_top %>% filter(Group == "BMAL"),
+  spacer,
+  combined_top %>% filter(Group == "ELLSM")
+)
+
+# Add a custom y-axis order
+combined_sep$Description <- factor(combined_sep$Description, 
+  levels = rev(unique(combined_sep$Description)))
+
+# Plot
+p_sep <- ggplot(combined_sep, aes(x = -log10(p.adjust), y = Description, fill = Group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = c("BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e", "Spacer" = NA)) +
+  labs(x = expression(-log[10]~"(adjusted p-value)"),
+       y = "GO Biological Process",
+       title = "Top Enriched Pathways (BMAL vs ELLSM)") +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.y = element_text(size = 10),
+    plot.title = element_text(hjust = 0.5),
+    panel.grid.major.y = element_blank()
+  )
+
+# Save
+#ggsave("RELAX_BMAL_ELLSM_PathwayStacked.png", plot = p_sep, width = 10, height = 7, dpi = 600)
+#ggsave("RELAX_BMAL_ELLSM_PathwayStacked.pdf", plot = p_sep, width = 10, height = 7)
+
+```
+
+
+
+
+show_col(pal_npg("nrc")(10))
+
+show_col(pal_npg("nrc", alpha = 0.6)(10))
+
+
+
+I PREFERED THIS VERTICAL BAR TO THE HORIZONTAL ABOVE: IMPORTANT
+```{r }
+#FIRST STEP 
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(dplyr)
+
+
+
+# Filter significant genes
+sig_genes <- df %>%
+  filter(p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+# Map gene symbols to Entrez IDs
+entrez_ids <- bitr(sig_genes,
+                   fromType = "SYMBOL",
+                   toType = "ENTREZID",
+                   OrgDb = org.Hs.eg.db)
+
+# GO enrichment
+ego <- enrichGO(gene = entrez_ids$ENTREZID,
+                OrgDb = org.Hs.eg.db,
+                ont = "BP",
+                pAdjustMethod = "BH",
+                pvalueCutoff = 0.05,
+                readable = TRUE)
+
+# View top GO results
+head(ego)
+
+# KEGG enrichment
+ekegg <- enrichKEGG(gene = entrez_ids$ENTREZID,
+                    organism = 'hsa',
+                    pvalueCutoff = 0.05)
+
+# Plot top results
+#barplot(ego, showCategory = 10, title = "GO Biological Process")
+
+
+#
+
+#SECOND STEP
+#######################################################################################################
+# BMAL
+sig_bmal <- bmal %>%
+  filter(p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+entrez_bmal <- bitr(sig_bmal, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+# ELLSM
+sig_ellsm <- ellsm %>%
+  filter(p.values < 0.05) %>%
+  pull(gene_symbols) %>%
+  unique()
+
+entrez_ellsm <- bitr(sig_ellsm, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+
+
+#Then run GO enrichment for each:
+
+
+ego_bmal <- enrichGO(gene = entrez_bmal$ENTREZID, OrgDb = org.Hs.eg.db,
+                     ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE)
+
+ego_ellsm <- enrichGO(gene = entrez_ellsm$ENTREZID, OrgDb = org.Hs.eg.db,
+                      ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE)
+
+
+
+top_bmal <- ego_bmal@result %>%
+  arrange(p.adjust) %>%
+  head(10) %>%
+  mutate(Group = "BMAL")
+
+top_ellsm <- ego_ellsm@result %>%
+  arrange(p.adjust) %>%
+  head(10) %>%
+  mutate(Group = "ELLSM")
+
+combined_top <- bind_rows(top_bmal, top_ellsm)
+
+##THIRD STEP
+##############################################################################
+library(ggplot2)
+library(dplyr)
+
+# Ensure Group factor levels
+combined_top$Group <- factor(combined_top$Group, levels = c("BMAL", "ELLSM"))
+
+# Dummy spacer row
+spacer <- data.frame(
+  Description = " ",  # Blank label
+  p.adjust = NA,
+  Group = "Spacer"
+)
+
+# Combine BMAL, spacer, ELLSM
+combined_sep <- bind_rows(
+  combined_top %>% filter(Group == "BMAL"),
+  spacer,
+  combined_top %>% filter(Group == "ELLSM")
+)
+
+# Custom x-axis order (now x-axis)
+combined_sep$Description <- factor(combined_sep$Description, 
+                                   levels = unique(combined_sep$Description))  # No rev() for vertical
+
+# Vertical bar plot
+p_sep <- ggplot(combined_sep, aes(x = Description, y = -log10(p.adjust), fill = Group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = c("BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e", "Spacer" = NA)) +
+  labs(y = expression(-log[10]~"(adjusted p-value)"),
+       x = "GO: Biological Processes",
+       title = "Top Enriched Pathways (BMAL vs ELLSM)") +
+theme_minimal(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10),
+    plot.title = element_text(hjust = 0.5),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_blank(),
+    axis.line = element_line(color = "black"),  # Add visible x and y axis lines
+    axis.ticks = element_line(color = "black")
+  )
+
+#BP = "BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e"
+#MF = "BMAL" = "#9467bd", "ELLSM" = "#8c564b"
+# "BMAL" = "#2ca02c", "ELLSM" = "#d62728"
+
+print(p_sep)
+# Save
+ggsave("RELAX_BMAL_ELLSM_PathwayStacked-VERTBP.png", plot = p_sep, width = 10, height = 7, dpi = 600)
+ggsave("RELAX_BMAL_ELLSM_PathwayStacked-VErTBP.pdf", plot = p_sep, width = 10, height = 7)
+
+```
+
+
+
+FOR MOLECULAR FUNCTIONS CATEGORY
+
+```{r }
+
+library(ggplot2)
+library(dplyr)
+
+
+ego_bmal_MF <- enrichGO(gene = entrez_bmal$ENTREZID, OrgDb = org.Hs.eg.db,
+                     ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE) #BP", "MF", "CC", "ALL
+
+ego_ellsm_MF <- enrichGO(gene = entrez_ellsm$ENTREZID, OrgDb = org.Hs.eg.db,
+                       ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, readable = TRUE) #BP", "MF", "CC", "ALL
+
+
+
+# Step 1: Select top 10 for BMAL
+top_bmal1 <- ego_bmal_MF@result %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Group = "BMAL")
+
+# Step 2: Filter ELLSM to exclude overlapping terms
+top_ellsm_unique <- ego_ellsm_MF@result %>%
+  filter(!(Description %in% top_bmal1$Description)) %>%
+  arrange(p.adjust) %>%
+  slice_head(n = 10) %>%
+  mutate(Group = "ELLSM")
+
+# Step 3: Combine them
+combined_top <- bind_rows(top_bmal1, spacer, top_ellsm_unique)
+
+library(ggplot2)
+
+# Reorder Description factor to control x-axis order
+combined_top$Description <- factor(
+  combined_top$Description,
+  levels = combined_top$Description
+)
+##################################################
+
+
+
+
+
+library(grid)  # for unit()
+
+p_sep2 <- ggplot(combined_top, aes(x = Description, y = -log10(p.adjust), fill = Group)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = c("BMAL" = "#2ca02c", "ELLSM" = "#d62728", "Spacer" = NA)) +
+  labs(y = expression(-log[10]~"(adjusted p-value)"),
+       x = "GO: Molecular Function",
+       title = "Top Enriched Pathways (BMAL vs ELLSM)") +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10),
+    plot.title = element_text(hjust = 0.5),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_blank(),
+    axis.line = element_line(color = "black"),
+    axis.ticks = element_line(color = "black"),
+    plot.margin = unit(c(1, 1, 1, 2), "cm")  # Top, Right, Bottom, Left
+  ) +
+  coord_cartesian(clip = "off")
+
+
+
+
+
+# Save
+ggsave("RELAX_BMAL_ELLSM_PathwayStacked-VERTMF.png", plot = p_sep2, width = 10, height = 7, dpi = 600)
+ggsave("RELAX_BMAL_ELLSM_PathwayStacked-VErTMF.pdf", plot = p_sep2, width = 10, height = 7)
+
+
+#BP = "BMAL" = "#1f77b4", "ELLSM" = "#ff7f0e"
+#MF = "BMAL" = "#9467bd", "ELLSM" = "#8c564b"
+# "BMAL" = "#2ca02c", "ELLSM" = "#d62728"
+
+show_col(pal_npg("nrc")(10))
+
+show_col(pal_npg("nrc", alpha = 0.6)(10))
+
+print(p_sep2)
+
+
+```
+
+
+
+
+```{r }
+# Add icon positions manually
+icons_df <- data.frame(
+  x = c(7.5, 7.5, 7.5, 7.5),  # X-coordinate (e.g., -log10(p) ~7.5)
+  y = c("DNA recombination", "DNA replication", "nuclear division", "muscle cell proliferation"),  # Corresponding pathways
+  image = c(
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Sperm_whale_icon.png/240px-Sperm_whale_icon.png",  # whale
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Elephant_icon.png/240px-Elephant_icon.png",        # elephant
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/3/32/Bat_icon.png/240px-Bat_icon.png",                 # bat
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Naked_Mole_Rat_icon.png/240px-Naked_Mole_Rat_icon.png" # nmr
+  ),
+  group = c("BMAL", "BMAL", "ELLSM", "ELLSM")
+)
++ geom_image(data = icons_df, aes(x = x, y = y, image = image), size = 0.05, inherit.aes = FALSE)
+
+ggsave("RELAX_BMAL_ELLSM_PathwayStacked_Icons.pdf", plot = p_sep, width = 10, height = 7)
+
+
+```
+
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

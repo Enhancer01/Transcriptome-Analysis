@@ -1,0 +1,837 @@
+---
+title: "TRACCER ANALYSIS"
+output: html_notebook
+---
+
+
+
+```{r}
+
+#library(variancePartition)
+library(tidyr)
+#library(lme4)
+#library(lmerTest)
+library(ggplot2)
+library(ggrepel)
+library(readr)
+library(readxl)
+library(tibble)
+library(dplyr)
+
+
+
+
+
+ellsm_traccer <- read_tsv("C:/Users/dell/Documents/Analysis_Evo/Traccer/ELLSM_filtered.tsv")
+
+bmal_traccer <- read_tsv("C:/Users/dell/Documents/Analysis_Evo/Traccer/BMAL_filtered.tsv")
+
+
+com_kval <- read_tsv("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/Combined_Bmal_Ellsm_Kval_relax.txt") 
+avg_kval <- read_tsv("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/Average_Kval_per_species.tsv")
+
+```
+
+
+
+
+
+```{r}
+library(ggplot2)
+
+# Assuming df has columns: Species, K_value
+ggplot(com_kval, aes(x = Species, y = `K-value`)) +
+  geom_violin(fill = "skyblue", alpha = 0.6) +
+  geom_boxplot(width = 0.1, outlier.size = 0.5, alpha = 0.7) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "red") +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1)) +
+  labs(y = "K-value", x = "Species", 
+       title = "Distribution of K-values across genes per species")
+
+```
+
+
+```{r}
+#install.packages("ggridges")
+library(ggridges)
+library(dplyr)
+library(ggplot2)
+
+# Summarize first: compute mean, median, etc. per species
+avg_kval <- com_kval %>%
+  group_by(Species) %>%
+  summarise(
+    mean_k = mean(`K-value`, na.rm = TRUE),
+    median_k = median(`K-value`, na.rm = TRUE),
+    n = n()
+  ) %>%
+  arrange(desc(mean_k))
+
+# Tag top 7 species
+avg_kval <- avg_kval %>%
+  mutate(Top7 = ifelse(row_number() <= 7, "Top7 (Bats)", "Other"))
+
+# Vertical bar plot
+ggplot(avg_kval, aes(x = reorder(Species, -mean_k), y = mean_k, fill = Top7)) +
+  geom_col() +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "black") +
+  scale_fill_manual(values = c("Top7 (Bats)" = "firebrick", "Other" = "royalblue")) +
+  theme_bw(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(x = "Species", y = "Mean K-value",
+       title = "Average K-value per Species",
+       fill = "Category")
+
+
+
+##ellsm_traccer
+
+```
+
+
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+# Summarize first
+avg_kval <- com_kval %>%
+  group_by(Species) %>%
+  summarise(
+    mean_k = mean(`K-value`, na.rm = TRUE),
+    median_k = median(`K-value`, na.rm = TRUE),
+    n = n()
+  ) %>%
+  arrange(desc(mean_k))
+
+# Define groups
+bat_species <- avg_kval$Species[1:7]  # top 7 (all bats)
+large_species <- c("Loxodonta_africana", "Delphinapterus_leucas",
+                   "Balaenoptera_musculus", "Globicephala_melas",
+                   "Orcinus_orca", "Balaena_mysticetus",
+                   "Balaenoptera_acutorostrata", "Physeter_catodon",
+                   "Elephas_maximus_indicus")
+outgroup_species <- "Monodelphis_domestica"
+ellsm_sm <- c("Rhinolophus_ferrumequinum", "Nannospalax_galili", 
+              "Heterocephalus_glaber", "Fukomys_damarensis", 
+              "Myotis_myotis", "Myotis_lucifugus", "Myotis_brandtii", 
+              "Pteropus_giganteus", "Myotis_davidii", 
+              "Rousettus_aegyptiacus", "Eptesicus_fuscus")
+
+avg_kval <- avg_kval %>%
+  mutate(group = case_when(
+    Species %in% ellsm_sm ~ "ELLSM",
+    Species %in% large_species ~ "BMAL",
+    Species %in% outgroup_species ~ "Outgroup",
+    TRUE ~ "Reference"
+  ))
+
+# Vertical bar plot
+ggplot(avg_kval, aes(x = reorder(Species, -mean_k), y = mean_k, fill = group)) +
+  geom_col(width = 0.7) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "black") +
+  scale_fill_manual(values = c(
+    "ELLSM" = "firebrick",
+    "BMAL" = "steelblue",
+    "Outgroup" = "darkgreen",
+    "Reference" = "grey80"
+  )) +
+  theme_classic(base_size = 14) +  # clean base theme
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 11),
+    axis.text.y = element_text(size = 12),
+    axis.title.x = element_text(size = 14, margin = margin(t = 12)),
+    axis.title.y = element_text(size = 14, margin = margin(r = 12)),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.position = "top",
+    legend.title = element_text(size = 13),
+    legend.text = element_text(size = 12),
+    axis.line = element_line(color = "black"),
+    panel.grid = element_blank()  # removes gridlines
+  ) +
+  labs(x = "Species", y = "Mean K-value",
+       title = "Average K-value per Species",
+       fill = "Group")
+
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/average_Kval.png", height = 10, width = 12, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/average_Kval.pdf", height = 10, width = 12)
+
+
+```
+
+
+
+ITALICIZE THE NAMES OF SPECIES
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+# Summarize first
+avg_kval <- com_kval %>%
+  group_by(Species) %>%
+  summarise(
+    mean_k = mean(`K-value`, na.rm = TRUE),
+    median_k = median(`K-value`, na.rm = TRUE),
+    n = n()
+  ) %>%
+  arrange(desc(mean_k))
+
+# Define groups
+bat_species <- avg_kval$Species[1:7]  # top 7 (all bats)
+large_species <- c("Loxodonta_africana", "Delphinapterus_leucas",
+                   "Balaenoptera_musculus", "Globicephala_melas",
+                   "Orcinus_orca", "Balaena_mysticetus",
+                   "Balaenoptera_acutorostrata", "Physeter_catodon",
+                   "Elephas_maximus_indicus")
+outgroup_species <- "Monodelphis_domestica"
+ellsm_sm <- c("Rhinolophus_ferrumequinum", "Nannospalax_galili", 
+              "Heterocephalus_glaber", "Fukomys_damarensis", 
+              "Myotis_myotis", "Myotis_lucifugus", "Myotis_brandtii", 
+              "Pteropus_giganteus", "Myotis_davidii", 
+              "Rousettus_aegyptiacus", "Eptesicus_fuscus")
+
+avg_kval <- avg_kval %>%
+  mutate(group = case_when(
+    Species %in% ellsm_sm ~ "ELLSM",
+    Species %in% large_species ~ "BMAL",
+    Species %in% outgroup_species ~ "Outgroup",
+    TRUE ~ "Reference"
+  ))
+
+# Make species labels italic using plotmath
+avg_kval <- avg_kval %>%
+  mutate(Species_label = gsub("_", " ", Species),         # replace _ with space
+         Species_label = paste0("italic('", Species_label, "')"))
+
+# Vertical bar plot
+ggplot(avg_kval, aes(x = reorder(Species, -mean_k), y = mean_k, fill = group)) +
+  geom_col(width = 0.7) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "black") +
+  scale_fill_manual(values = c(
+    "ELLSM" = "firebrick",
+    "BMAL" = "steelblue",
+    "Outgroup" = "darkgreen",
+    "Reference" = "grey80"
+  )) +
+  scale_x_discrete(labels = parse(text = avg_kval$Species_label)) +  # italics
+  theme_classic(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 11),
+    axis.text.y = element_text(size = 12),
+    axis.title.x = element_text(size = 14, margin = margin(t = 12)),
+    axis.title.y = element_text(size = 14, margin = margin(r = 12)),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.position = "top",
+    legend.title = element_text(size = 13),
+    legend.text = element_text(size = 12),
+    axis.line = element_line(color = "black"),
+    panel.grid = element_blank()
+  ) +
+  labs(x = "Species", y = "Mean K-value",
+       title = "Average K-value per Species",
+       fill = "Group")
+
+
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/average_Kval_Ita.png", height = 10, width = 12, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/average_Kval_Ita.pdf", height = 10, width = 12)
+
+```
+
+
+
+```{r}
+library(dplyr)
+library(ggplot2)
+# Ensure factor levels for ordering: Reference, ELLSM, BMAL, Outgroup last
+avg_kval$group <- factor(avg_kval$group, levels = c("Reference", "ELLSM", "BMAL", "Outgroup"))
+
+ggplot(avg_kval, aes(x = group, y = mean_k, fill = group)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.3, alpha = 0.9) +
+  labs(x = "Group", y = "Mean K-value", title = "Comparison by Groups") +
+  theme_bw()  +
+  theme(
+    panel.grid = element_blank(),        # remove grid lines
+    axis.text.x = element_text(size = 12),
+    axis.text.y = element_text(size = 12),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    #legend.position = "none"
+  )
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/average_Kval_byGroup.png", height = 10, width = 12, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/average_Kval_byGroup.pdf", height = 10, width = 12)
+
+
+
+
+library(ggplot2)
+library(dplyr)
+
+# Ensure factor levels for ordering: Reference, ELLSM, BMAL, Outgroup last
+avg_kval$group <- factor(avg_kval$group, levels = c("Reference", "ELLSM", "BMAL", "Outgroup"))
+
+ggplot(avg_kval, aes(x = group, y = mean_k, fill = group)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.7) +    # remove default outliers for clarity
+  geom_jitter(width = 0.2, alpha = 0.5, color = "black", size = 1) +
+  scale_fill_manual(values = c("Reference" = "grey80",
+                               "ELLSM" = "firebrick",
+                               "BMAL" = "steelblue",
+                               "Outgroup" = "darkgreen")) +
+  labs(x = "Group", y = "Mean K-value", title = "Comparison of K-values by Group") +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),        # remove grid lines
+    axis.text.x = element_text(size = 12),
+    axis.text.y = element_text(size = 12),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.position = "none"
+  )
+
+
+
+
+#tEST FOR STATISTICAL SIGNIFICANCE AMONG GROUP
+
+# Kruskal-Wallis test
+kruskal.test(mean_k ~ group, data = avg_kval)
+
+# Pairwise Wilcoxon tests (non-parametric post-hoc)
+pairwise.wilcox.test(avg_kval$mean_k, avg_kval$group, p.adjust.method = "BH")
+
+
+
+
+#pLOT sIGNIFICANCE WITH GROUP
+
+
+
+library(ggpubr)
+
+comparisons <- list(
+  c("Reference", "ELLSM"),
+  c("Reference", "BMAL"),
+  c("ELLSM", "BMAL")
+  
+)
+#c("BMAL", "Outgroup")
+ggplot(avg_kval, aes(x = group, y = mean_k, fill = group)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.3, alpha = 0.9) +
+  stat_compare_means(method = "kruskal.test", 
+                     label.y = max(avg_kval$mean_k) * 1.2) + # global test
+  stat_compare_means(comparisons = comparisons, 
+                     method = "wilcox.test", 
+                     label = "p.signif") + # shows stars instead of raw p-values
+  labs(x = "Group", y = "Mean K-value", title = "Comparison by Groups") +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+    axis.text.x = element_text(size = 12),
+    axis.text.y = element_text(size = 12),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+  )
+
+
+write.csv(avg_kval, file="C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/Combine_Kval_LHT.csv")
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/avrg_Kval_byGroup_withSignif_12.png", height = 10, width = 12, dpi = 1200)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/avrg_Kval_byGroup_withSignif_12.pdf", height = 10, width = 12)
+
+
+
+```
+
+
+IMPROVE THE STAT PLOT
+
+
+```{r}
+library(ggplot2)
+library(ggpubr)
+
+# Comparisons for Wilcoxon
+comparisons <- list(
+  c("Reference", "ELLSM"),
+  c("Reference", "BMAL"),
+  c("ELLSM", "BMAL")
+)
+
+p <- ggplot(avg_kval, aes(x = group, y = mean_k, fill = group)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.8) +
+  geom_jitter(width = 0.3, alpha = 0.9, size = 2, color = "black") +
+  
+  # Add statistical comparisons
+  stat_compare_means(
+    method = "kruskal.test",
+    label.y = max(avg_kval$mean_k) * 1.25,
+    size = 6, fontface = "bold"
+  ) +
+  stat_compare_means(
+    comparisons = comparisons,
+    method = "wilcox.test",
+    label = "p.signif",
+    size = 6, fontface = "bold"
+  ) +
+  
+  labs(
+    x = "Group", 
+    y = "Mean K-value", 
+    title = "Comparison by Groups"
+  ) +
+  theme_bw(base_size = 16) +  # larger default size
+  theme(
+    panel.grid = element_blank(),
+    axis.text.x = element_text(size = 14, face = "bold", color = "black"),
+    axis.text.y = element_text(size = 14, face = "bold", color = "black"),
+    axis.title = element_text(size = 16, face = "bold", color = "black"),
+    plot.title = element_text(size = 18, face = "bold", hjust = 0.5, color = "black"),
+    legend.text = element_text(size = 14, face = "bold", color = "black"),
+    legend.title = element_text(size = 15, face = "bold", color = "black")
+  )
+
+# Save high-resolution versions
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/avrg_Kval_byGroup_withSignif_bold.png", 
+       plot = p, height = 8, width = 10, dpi = 1200)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Combine_K_value/avrg_Kval_byGroup_withSignif_bold.pdf", 
+       plot = p, height = 8, width = 10)
+
+```
+
+
+TRACCER ANALYSIS
+```{r}
+
+
+library(tidyr)
+#library(lme4)
+#library(lmerTest)
+library(ggplot2)
+library(ggrepel)
+library(readr)
+library(readxl)
+library(tibble)
+library(dplyr)
+
+
+
+ellsm_traccer <- read_tsv("C:/Users/dell/Documents/Analysis_Evo/Traccer/ELLSM_filtered.tsv")
+
+bmal_traccer <- read_tsv("C:/Users/dell/Documents/Analysis_Evo/Traccer/BMAL_filtered.tsv")
+
+
+ellsm_const <- ellsm_traccer %>% filter(Selective_Pressure == "constrained") %>% pull("Gene_Symbol")
+
+ellsm_acc <- ellsm_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull("Gene_Symbol")
+
+
+
+bmal_const <- bmal_traccer %>% filter(Selective_Pressure == "constrained") %>% pull("Gene_Symbol")
+
+bmal_acc <- bmal_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull("Gene_Symbol")
+
+
+length(ellsm_acc)
+length(ellsm_const)
+length(bmal_const)
+length(bmal_acc)
+
+writeLines(ellsm_acc, "C:/Users/dell/Documents/Analysis_Evo/Traccer/ELLSM_acc.txt")
+writeLines(ellsm_const, "C:/Users/dell/Documents/Analysis_Evo/Traccer/ELLSM_const.txt")
+
+writeLines(bmal_const, "C:/Users/dell/Documents/Analysis_Evo/Traccer/BMAL_const.txt")
+writeLines(bmal_acc, "C:/Users/dell/Documents/Analysis_Evo/Traccer/BMAL_acc.txt")
+
+
+
+
+library(ggplot2)
+library(dplyr)
+
+# Example: ELLSM
+ellsm_plot <- ellsm_traccer %>%
+  mutate(log_p = -log10(`p-value`))
+
+ggplot(ellsm_plot, aes(x = Selective_Pressure, y = log_p, color = Selective_Pressure)) +
+  geom_jitter(width = 0.2, size = 3, alpha = 0.7) +
+  theme_minimal() +
+  labs(
+    title = "TRACCER Results – ELLSM",
+    x = "Selective Pressure",
+    y = "-log10(p-value)"
+  ) +
+  scale_color_manual(values = c("accelerated" = "red", "constrained" = "blue"))
+
+
+
+
+#2
+
+# Example: ELLSM
+bmal_plot <- bmal_traccer %>%
+  mutate(log_p = -log10(`p-value`))
+
+ggplot(ellsm_plot, aes(x = Selective_Pressure, y = log_p, color = Selective_Pressure)) +
+  geom_jitter(width = 0.2, size = 3, alpha = 0.7) +
+  theme_minimal() +
+  labs(
+    title = "TRACCER Results – BMAL",
+    x = "Selective Pressure",
+    y = "-log10(p-value)"
+  ) +
+  scale_color_manual(values = c("accelerated" = "red", "constrained" = "blue"))
+
+
+
+ellsm_top <- ellsm_traccer %>%
+  arrange(`p-value`) %>%
+  slice_head(n = 15)
+
+ggplot(ellsm_top, aes(x = reorder(Gene_Symbol, -`p-value`), y = -log10(`p-value`), fill = Selective_Pressure)) +
+  geom_col() +
+  coord_flip() +
+  theme_minimal() +
+  labs(title = "Top TRACCER Genes – ELLSM", x = "Gene", y = "-log10(p-value)")
+
+
+
+
+
+bmal_top <- bmal_traccer %>%
+  arrange(`p-value`) %>%
+  slice_head(n = 15)
+
+ggplot(bmal_top, aes(x = reorder(Gene_Symbol, -`p-value`), y = -log10(`p-value`), fill = Selective_Pressure)) +
+  geom_col() +
+  coord_flip() +
+  theme_minimal() +
+  labs(title = "Top TRACCER Genes – BMAL", x = "Gene", y = "-log10(p-value)")
+
+
+
+shared_genes <- inner_join(
+  ellsm_traccer %>% select(Gene_Symbol, ellsm_status = Selective_Pressure),
+  bmal_traccer %>% select(Gene_Symbol, bmal_status = Selective_Pressure),
+  by = "Gene_Symbol"
+)
+
+print(shared_genes)
+
+
+
+shared_const <- shared_genes %>% filter(ellsm_status == "constrained", bmal_status == "constrained") %>% pull("Gene_Symbol")
+
+shared_acc <- shared_genes %>% filter(ellsm_status == "accelerated", bmal_status == "accelerated") %>% pull("Gene_Symbol")
+
+#shared_acc <- shared_genes %>% filter(Selective_Pressure == "accelerated") %>% pull("Gene_Symbol")
+
+nrow(shared_genes)
+length(shared_const)
+length(shared_acc)
+
+
+length(ellsm_acc)
+length(ellsm_const)
+length(bmal_const)
+length(bmal_acc)
+
+writeLines(shared_const, "C:/Users/dell/Documents/Analysis_Evo/Traccer/shared_const.txt")
+writeLines(shared_acc, "C:/Users/dell/Documents/Analysis_Evo/Traccer/shared_acc.txt")
+
+
+
+library(dplyr)
+
+shared_genes <- ellsm_traccer %>%
+  select(Gene_Symbol, ellsm_status = Selective_Pressure) %>%
+  inner_join(
+    bmal_traccer %>% select(Gene_Symbol, bmal_status = Selective_Pressure),
+    by = "Gene_Symbol"
+  )
+
+print(shared_genes)
+
+
+
+opposing_genes <- opposing_genes %>%
+  filter(ellsm_status != bmal_status)
+
+print(opposing_genes)
+
+
+
+sopp_acc <- opposing_genes %>% filter(ellsm_status != bmal_status) %>% pull("Gene_Symbol")
+
+writeLines(sopp_acc, "C:/Users/dell/Documents/Analysis_Evo/Traccer/opposing_genes.txt")
+
+
+
+
+
+##############
+
+
+
+library(dplyr)
+library(ggplot2)
+library(dplyr)
+library(ggplot2)
+
+library(dplyr)
+library(ggplot2)
+
+
+library(UpSetR)
+
+listInput <- list(
+  ELLSM_constrained = ellsm_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  ELLSM_accelerated = ellsm_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol),
+  BMAL_constrained  = bmal_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  BMAL_accelerated  = bmal_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol)
+)
+
+upset(fromList(listInput), nsets = 4, order.by = "freq")
+
+#####TRACCER VISUALIZATION##############
+library(UpSetR)
+
+listInput <- list(
+  ELLSM_constrained = ellsm_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  ELLSM_accelerated = ellsm_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol),
+  BMAL_constrained  = bmal_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  BMAL_accelerated  = bmal_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol)
+)
+
+png("C:/Users/dell/Documents/Analysis_Evo/Traccer/TRACCER_Visualization.png", width = 1600, height = 1200, res = 300)
+
+# Upset plot
+upset(
+  fromList(listInput), 
+  nsets = 4, 
+  order.by = "freq",
+  main.bar.color = "steelblue",
+  sets.bar.color = "darkred",
+  keep.order = TRUE,
+  text.scale = c(1.5, 1.5, 1.2, 1.2, 1.5, 1.2)
+)
+
+
+dev.off()
+
+
+
+
+
+pdf("C:/Users/dell/Documents/Analysis_Evo/Traccer/TRACCER_Visualization.pdf", width = 16, height = 12)
+
+upset(
+  fromList(listInput), 
+  nsets = 4, 
+  order.by = "freq",
+  main.bar.color = "steelblue",
+  sets.bar.color = "darkred",
+  keep.order = TRUE,
+  text.scale = c(1.5, 1.5, 1.2, 1.2, 1.5, 1.2)
+)
+
+dev.off()
+
+
+```
+
+
+
+
+```{r}
+library(dplyr)
+
+opposing_genes <- intersect(
+  ellsm_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  bmal_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol)
+) %>%
+  c(
+    intersect(
+      ellsm_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol),
+      bmal_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol)
+    )
+  )
+
+opposing_genes
+
+
+
+library(UpSetR)
+
+listInput <- list(
+  ELLSM_constrained = ellsm_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  ELLSM_accelerated = ellsm_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol),
+  BMAL_constrained  = bmal_traccer %>% filter(Selective_Pressure == "constrained") %>% pull(Gene_Symbol),
+  BMAL_accelerated  = bmal_traccer %>% filter(Selective_Pressure == "accelerated") %>% pull(Gene_Symbol)
+)
+
+# Save the plot as a PNG
+png("TRACCER_UpSet_opposing2.png", width = 1600, height = 1200, res = 600)
+
+upset(
+  fromList(listInput),
+  nsets = 4,
+  order.by = "freq",
+  main.bar.color = "steelblue",
+  sets.bar.color = "darkred",
+  keep.order = TRUE,
+  text.scale = c(1.5, 1.5, 1.2, 1.2, 1.5, 1.2)
+)
+
+dev.off()
+
+
+```
+
+
+
+
+PLOT Kvalue with LHT
+
+```{r}
+
+df_kval <- read_csv("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/Combine_Kval_LHT.csv")
+
+
+
+
+library(ggplot2)
+
+ggplot(df_kval, aes(x = log(body_mass), y = mean_k, color = group, label = Species)) +
+  geom_point(size = 4, alpha = 0.8) +
+  geom_smooth(method = "lm", se = TRUE, color = "black", linetype = "dashed") +
+  scale_x_log10() +  # log-transform body mass (since it spans orders of magnitude)
+  labs(
+    x = "Body Mass (g, log scale)",
+    y = "Mean K-value",
+    title = "Relationship Between Mean K-value and Body Mass"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    axis.title = element_text(face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+
+
+
+ggplot(df_kval, aes(x = log(longevity), y = mean_k, color = group, label = Species)) +
+  geom_point(size = 4, alpha = 0.8) +
+  geom_smooth(method = "lm", se = TRUE, color = "black", linetype = "dashed") +
+  labs(
+    x = "Maximum Lifespan (years)",
+    y = "Mean K-value",
+    title = "Relationship Between Mean K-value and Longevity"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    axis.title = element_text(face = "bold"),
+    plot.title = element_text(hjust = 0.5, face = "bold")
+  )
+
+```
+
+
+REGRESSION AND CORRELATION
+
+
+```{r}
+# Add log-transformed columns
+df_kval <- df_kval %>%
+  mutate(
+    log_body = log10(body_mass),
+    log_longevity = log10(longevity)
+  )
+
+
+# Correlation: mean K ~ body mass
+cor.test(df_kval$mean_k, df_kval$log_body, method = "pearson")
+
+# Correlation: mean K ~ longevity
+cor.test(df_kval$mean_k, df_kval$log_longevity, method = "pearson")
+
+# Correlation: mean K ~ longevity
+cor.test(df_kval$mean_k, df_kval$log_longevity, method = "spearman")
+
+
+
+##REGRESSION MODELS
+
+# K ~ body mass
+model_k_body <- lm(mean_k ~ log_body, data = df_kval)
+summary(model_k_body)
+
+# K ~ longevity
+model_k_longevity <- lm(mean_k ~ log_longevity, data = df_kval)
+summary(model_k_longevity)
+
+
+```
+
+
+
+
+```{r}
+
+library(ggplot2)
+library(ggpubr)
+
+# mean K ~ body mass
+p1 <- ggplot(df_kval, aes(x = log_body, y = mean_k)) +
+  geom_point(size = 3, alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE, color = "firebrick", lwd = 1) +
+  stat_cor(method = "pearson", label.x = min(df_kval$log_body), 
+           label.y = max(df_kval$mean_k)*1.05, size = 5) +
+  labs(x = "Log10(Body-mass)", y = "Mean K-value",
+       title = "Relationship between selection intensity and body Mass") +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+    axis.title = element_text(size = 14, face = "bold"),
+    axis.text  = element_text(size = 12),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+  )
+
+# mean K ~ longevity
+p2 <- ggplot(df_kval, aes(x = log_longevity, y = mean_k)) +
+  geom_point(size = 3, alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE, color = "royalblue", lwd = 1) +
+  stat_cor(method = "pearson", label.x = min(df_kval$log_longevity), 
+           label.y = max(df_kval$mean_k)*1.05, size = 5) +
+  labs(x = "Log10(MLS)", y = "Mean K-value",
+       title = "Relationship between selection intensity and longevity") +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+    axis.title = element_text(size = 14, face = "bold"),
+    axis.text  = element_text(size = 12),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+  )
+
+p1
+p2
+```
+
+```{r}
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/K_vs_BodyMass.png", p1, width = 8, height = 6, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/K_vs_Longevity.png", p2, width = 8, height = 6, dpi = 600)
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/K_vs_BodyMass.pdf", p1, width = 8, height = 6)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/K_vs_Longevity.pdf", p2, width = 8, height = 6)
+```
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.

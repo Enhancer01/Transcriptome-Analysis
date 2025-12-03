@@ -1,0 +1,971 @@
+---
+title: "RELAX_Analysis"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+knitr::opts_knit$set(root.dir = "C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun")
+
+library(ggplot2)
+#install.packages("ggsci")
+library(ggsci)
+library(tidyr)
+library(dplyr)
+library(tidyverse)
+
+
+#setwd("C:/Users/dell/Documents/RELAX_Analysis_R")
+setwd("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun")
+dir()
+
+bmal <- read.delim("C:/Users/dell/Documents/RELAX_Analysis_R/Bmal-allgenes_relax_with_Kval-Pval_FDR_and_Symbol.tsv", header = TRUE)
+
+ellsm <- read.delim("C:/Users/dell/Documents/RELAX_Analysis_R/Ellsm-allgenes_relax_with_Kval-Pval_FDR_and_Symbol.tsv", header = TRUE)
+
+
+head(bmal)
+head(ellsm)
+# Add group info
+bmal$group <- "BMAL"
+ellsm$group <- "ELLSM"
+
+# Combine
+df <- bind_rows(bmal, ellsm)
+
+# Optional: remove NA or infinite p-values
+df <- df %>% filter(!is.na(P_value), is.finite(P_value))
+
+tail(df)
+```
+
+VENN DIAGRAM
+
+
+```{r }
+
+# Add group info
+bmal$group <- "BMAL"
+ellsm$group <- "ELLSM"
+
+# Combine
+df <- bind_rows(bmal, ellsm)
+
+# Optional: remove NA or infinite p-values
+df <- df %>% filter(!is.na(P_value), is.finite(P_value))
+
+
+# Assuming you've already read your datasets into ellsm and bmal
+# Combine both datasets
+combined_data <- bind_rows(ellsm, bmal)
+
+# Option to log-transform K-values
+combined_data <- combined_data %>%
+  mutate(K_value_log = log10(K_value), .before = Gene_Symbol)
+
+
+# Filter genes with FDR < 0.01 and K_value > 1
+high_k <- combined_data %>%
+  filter(FDR_Adjusted_P < 0.01, K_value > 1)
+
+# Filter genes with FDR < 0.01 and K_value < 1
+low_k <- combined_data %>%
+  filter(FDR_Adjusted_P < 0.01, K_value < 1)
+
+
+
+#Split by Group and Extract Gene Symbols
+
+# For high K
+high_bmal_genes <- high_k %>% filter(group == "BMAL") %>% pull(Gene_Symbol)
+high_ellsm_genes <- high_k %>% filter(group == "ELLSM") %>% pull(Gene_Symbol)
+
+# For low K
+low_bmal_genes <- low_k %>% filter(group == "BMAL") %>% pull(Gene_Symbol)
+low_ellsm_genes <- low_k %>% filter(group == "ELLSM") %>% pull(Gene_Symbol)
+#######################################################################################
+#3: Plot Venn Diagrams
+library(VennDiagram)
+
+pdf("venn_high_kvalue.pdf", width = 8, height = 8)
+grid.newpage()  
+# High K_value Venn
+venn.plot.high <- draw.pairwise.venn(
+  area1 = length(high_bmal_genes),
+  area2 = length(high_ellsm_genes),
+  cross.area = length(intersect(high_bmal_genes, high_ellsm_genes)),
+  category = c("BMAL", "ELLSM"),
+  fill = c("skyblue", "pink"),
+  main = "Genes with K_value > 1 & FDR < 0.01"
+)
+
+grid.draw(venn.plot.high)
+dev.off()
+################################################################################
+
+#library(VennDiagram)
+
+# Create Venn diagram for K > 1 (intensification)
+#venn.plot.high <- draw.pairwise.venn(
+#  area1 = length(high_bmal_genes),
+ # area2 = length(high_ellsm_genes),
+#  cross.area = length(intersect(high_bmal_genes, high_ellsm_genes)),
+#  category = c("BMAL", "ELLSM"),
+#  fill = c("#1f78b4", "#e31a1c"),  # Nature-style colors: blue and red
+#  alpha = c(0.6, 0.6),
+ # cat.col = c("#1f78b4", "#e31a1c"),
+ # cat.cex = 1.4,
+#  cex = 1.6,
+#  fontfamily = "sans",
+#  cat.fontfamily = "sans",
+#  lwd = 1.5,
+#  label.col = "black",
+#  main = "Genes Under Intensified Selection (K > 1, FDR < 0.01)",
+#  main.cex = 1.5,
+ # main.pos = c(0.5, 1.05),
+ # col = NA
+#)
+
+# Save as high-resolution PNG (600 dpi)
+png("Venn_Intensified_BMAL_vs_ELLSM.png", width = 3000, height = 2000, res = 300)
+grid.draw(venn.plot.high)
+dev.off()
+
+# Alternatively save as PDF (vector quality)
+pdf("Venn_Intensified_BMAL_vs_ELLSM.pdf", width = 8, height = 7)
+grid.draw(venn.plot.high)
+dev.off()
+
+
+###############################################################################
+
+png("venn_low_kvalue.png", width = 800, height = 800)
+grid.newpage()  
+# Low K_value Venn
+
+grid.newpage()
+venn.plot.low <- draw.pairwise.venn(
+  area1 = length(low_bmal_genes),
+  area2 = length(low_ellsm_genes),
+  cross.area = length(intersect(low_bmal_genes, low_ellsm_genes)),
+  category = c("BMAL", "ELLSM"),
+  fill = c("lightgreen", "orange"),
+  main = "Genes with K_value < 1 & FDR < 0.01"
+)
+grid.draw(venn.plot.low)
+dev.off()
+
+```
+
+
+
+
+
+```{r }
+
+library(ggplot2)
+library(dplyr)
+library(ggrepel)
+
+# Filter significant genes with FDR < 0.01
+sig_genes <- df %>%
+  filter(FDR_Adjusted_P < 0.001, !is.na(K_value), !is.na(Gene_Symbol)) %>%
+  mutate(
+    Signal = case_when(
+      K_value > 1 ~ "Intensification",
+      K_value < 1 ~ "Relaxation",
+      TRUE ~ NA_character_
+    ),
+    neg_log10_fdr = -log10(FDR_Adjusted_P)
+  ) %>%
+  filter(!is.na(Signal))  # remove ambiguous
+
+#################################################
+
+# Optional: reorder genes for plotting
+sig_genes$Gene_Symbol <- factor(sig_genes$Gene_Symbol, levels = unique(sig_genes$Gene_Symbol))
+
+# Plot
+ggplot(sig_genes, aes(x = Gene_Symbol, y = neg_log10_fdr, color = group)) +
+  geom_point(size = 2.2, alpha = 0.7) +
+  facet_grid(Signal ~ group, scales = "free_x", space = "free_x") +
+  geom_hline(yintercept = -log10(0.01), linetype = "dashed", color = "black") +
+  labs(x = "Gene Symbol", y = expression(-log[10]~"(FDR)"),
+       title = "RELAX K-signals in BMAL vs ELLSM") +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    panel.grid.major.x = element_blank(),
+    legend.position = "top",
+    strip.text = element_text(size = 13, face = "bold")
+  ) +
+  scale_color_manual(values = c("BMAL" = "#3C5488FF", "ELLSM" = "#00A087FF"))
+
+
+
+```
+
+
+
+
+
+```{r }
+setwd("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun")
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+
+# Assuming you've already read your datasets into ellsm and bmal
+# Combine both datasets
+combined_data <- bind_rows(ellsm, bmal)
+
+# Option to log-transform K-values
+combined_data <- combined_data %>%
+  mutate(K_value_log = log10(K_value), .before = Gene_Symbol)
+
+# Plot histogram (choose log-transformed or original)
+ggplot(combined_data, aes(x = K_value_log, fill = group)) +
+  geom_histogram(position = "identity", alpha = 0.6, bins = 30) +
+  scale_fill_manual(values = c("ELLSM" = "#4C72B0", "BMAL" = "#DD8452")) +
+  labs(
+    title = "Distribution of log-transformed K-values",
+    x = "log10(K-value)",
+    y = "Count"
+  ) +
+  theme_minimal()
+
+################################################################################
+
+# Load libraries
+library(ggplot2)
+library(dplyr)
+
+# Combine data
+df <- bind_rows(bmal, ellsm)
+
+# Add log-transformed FDR_Adjusted_P
+df <- df %>%
+  mutate(log_FDR = -log10(FDR_Adjusted_P))
+
+# Plot for K_value > 1
+ggplot(filter(df, K_value > 1), aes(x = group, y = log_FDR)) +
+  geom_jitter(width = 0.2, height = 0, alpha = 0.7, color = "steelblue") +
+  geom_hline(yintercept = -log10(0.01), linetype = "dashed", color = "red") +
+  labs(title = "K_value > 1", y = "-log10(FDR_Adjusted_P)", x = "Group") +
+  theme_minimal()
+
+# Plot for K_value < 1
+ggplot(filter(df, K_value < 1), aes(x = group, y = log_FDR)) +
+  geom_jitter(width = 0.2, height = 0, alpha = 0.7, color = "darkgreen") +
+  geom_hline(yintercept = log10(0.01), linetype = "dashed", color = "red") +
+  labs(title = "K_value < 1", y = "-log10(FDR_Adjusted_P)", x = "Group") +
+  theme_minimal()
+
+
+################################################################################
+
+
+# Load libraries
+library(ggplot2)
+library(dplyr)
+
+# Combine data
+df <- bind_rows(bmal, ellsm)
+
+# Add log-transformed FDR
+df <- df %>%
+  mutate(log_FDR = log10(FDR_Adjusted_P))
+
+# Function to plot with top gene labels
+plot_with_labels <- function(data, title) {
+  top_genes <- data %>% arrange(FDR_Adjusted_P) %>% slice_head(n = 5)
+  
+  ggplot(data, aes(x = group, y = log_FDR)) +
+    geom_jitter(width = 0.2, height = 0, alpha = 0.7, color = "steelblue") +
+    geom_hline(yintercept = log10(0.01), linetype = "dashed", color = "red") +
+    geom_text(data = top_genes, aes(label = Gene_Symbol), 
+              position = position_jitter(width = 0.2), vjust = -1, size = 3.5, color = "black") +
+    labs(title = title, y = "log10(FDR_Adjusted_P)", x = "Group") +
+    theme_minimal()
+}
+
+# Plot for K_value > 1
+plot_with_labels(filter(df, K_value > 1), "K_value > 1")
+
+# Plot for K_value < 1
+plot_with_labels(filter(df, K_value < 1), "K_value < 1")
+
+############################################################
+
+
+# Load libraries
+library(ggplot2)
+library(dplyr)
+
+# Combine data
+df <- bind_rows(bmal, ellsm)
+
+# Add transformed column
+df <- df %>%
+  mutate(neg_log_FDR = -log10(FDR_Adjusted_P),
+         significance = ifelse(FDR_Adjusted_P < 0.01, "Significant", "Not Significant"))
+
+# Function to plot with threshold highlighting
+plot_with_threshold <- function(data, title) {
+  top_genes <- data %>% arrange(FDR_Adjusted_P) %>% slice_head(n = 5)
+  
+  ggplot(data, aes(x = group, y = neg_log_FDR, color = significance)) +
+    geom_jitter(width = 0.2, height = 0, alpha = 0.7) +
+    geom_hline(yintercept = -log10(0.01), linetype = "dashed", color = "red") +
+    geom_text(data = top_genes, aes(label = Gene_Symbol), 
+              position = position_jitter(width = 0.2), vjust = -1, size = 3.5, color = "black") +
+    scale_color_manual(values = c("Significant" = "steelblue", "Not Significant" = "grey")) +
+    labs(title = title, y = "-log10(FDR_Adjusted_P)", x = "Group", color = "Significance") +
+    theme_minimal()
+}
+
+# Plot for K_value > 1
+plot_with_threshold(filter(df, K_value > 1), "K_value > 1")
+
+# Plot for K_value < 1
+plot_with_threshold(filter(df, K_value < 1), "K_value < 1")
+
+
+```
+
+DON'T RUN, PROCEED TO NEXT CHUNK
+```{r }
+
+setwd("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun")
+
+library(scales)  # for pretty_breaks()
+library(ggplot2)
+library(dplyr)
+library(ggrepel)
+
+# Step 1: Clean and prepare the data
+df_filtered_clean <- df_filtered %>%
+  filter(
+    group %in% c("ELLSM", "BMAL"),
+    K_value > 0,
+    FDR_Adjusted_P > 0 & FDR_Adjusted_P <= 1
+  ) %>%
+  mutate(
+    logK = log10(K_value),
+    logFDR = -log10(FDR_Adjusted_P),
+    Selection = ifelse(logK > 0, "Intensification (K > 1)", "Relaxation (K < 1)")
+  )
+
+# Define colors
+selection_colors <- c(
+  "Relaxation (K < 1)" = "#56B4E9",   # blue
+  "Intensification (K > 1)" = "#D55E00" # red
+)
+
+# Step 2: Plot function with labels for top genes
+plot_group_with_labels <- function(group_name, top_n = 10) {
+  df_group <- df_filtered_clean %>% filter(group == group_name)
+
+  # Get top N significant genes (lowest FDR)
+  top_genes <- df_group %>%
+    arrange(FDR_Adjusted_P) %>%
+    slice_head(n = top_n)
+
+  ggplot(df_group, aes(x = logK, y = logFDR, color = Selection)) +
+    geom_point(alpha = 0.7, size = 2) +
+    geom_hline(yintercept = -log10(0.01), linetype = "dashed", color = "grey30") +
+    geom_text_repel(
+      data = top_genes,
+      aes(label = Gene_Symbol),
+      size = 3,
+      box.padding = 0.4,
+      max.overlaps = Inf,
+      min.segment.length = 0,
+      segment.color = "grey50"
+    ) +
+    scale_color_manual(values = selection_colors) +
+    labs(
+      title = paste0(group_name, ": Selection Pressure Landscape"),
+      x = expression(log[10]~"(K-value)"),
+      y = expression(-log[10]~"(FDR)"),
+      color = "Selection Type"
+    ) +
+    theme_minimal(base_size = 14)
+}
+
+# Plot ELLSM
+plot_ellsm <- plot_group_with_labels("ELLSM", top_n = 10)
+print(plot_ellsm)
+
+# Save as PNG and PDF
+ggsave("RELAX_ELLSM_Plot.png", plot =plot_ellsm, width = 10, height = 6, dpi = 600)
+ggsave("RELAX_ELLSM_Plot.pdf", plot =plot_ellsm, width = 10, height = 6)
+
+
+# Plot BMAL
+plot_bmal <- plot_group_with_labels("BMAL", top_n = 10)
+print(plot_bmal)
+# Save as PNG and PDF
+ggsave("RELAX_BMAL_Plot.png", plot =plot_bmal, width = 10, height = 6, dpi = 600)
+ggsave("RELAX_BMAL_Plot.pdf", plot =plot_bmal, width = 10, height = 6)
+
+
+```
+
+
+
+
+I am aiming to create a volcano-style plot where:
+
+The x-axis is the K_value (to indicate direction and strength of selection shift: intensification if >1, relaxation if <1).
+
+The y-axis is -log10(FDR_Adjusted_P) (to reflect significance).
+
+You want to highlight genes where FDR_Adjusted_P < 0.01.
+
+Color/shape should indicate the group (BMAL or ELLSM) and possibly the type of selection (intensification vs. relaxation).
+
+
+THIS SHOULD BE OKAY; EXCHANGE THE COLOUR CODE THOUGH: # Define colors
+selection_colors <- c(
+  "Relaxation (K < 1)" = "#56B4E9",   # Blue
+  "Intensification (K > 1)" = "#D55E00" # Red
+)
+
+
+```{r}
+
+setwd("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/")
+
+library(ggplot2)
+library(dplyr)
+library(ggrepel)
+
+# Preprocessing
+df_filtered <- df %>%
+  filter(K_value != 1) %>%
+  mutate(logFDR = -log10(FDR_Adjusted_P),
+         Group = ifelse(K_value > 1, "K > 1", "K < 1"))
+
+head(df_filtered)
+# Step 1: Prepare clean data
+df_filtered_clean <- df_filtered %>%
+  filter(
+    group %in% c("ELLSM", "BMAL"),
+    K_value > 0,
+    FDR_Adjusted_P > 0 & FDR_Adjusted_P <= 1
+  ) %>%
+  mutate(
+    logK = log10(K_value),
+    logFDR = -log10(FDR_Adjusted_P),
+    Selection = ifelse(logK > 0, "Intensification (K > 1)", "Relaxation (K < 1)")
+  )
+
+# Define colors
+selection_colors <- c(
+  "Relaxation (K < 1)" = "#56B4E9",   # Blue
+  "Intensification (K > 1)" = "#D55E00" # Red
+)
+
+# Define colors
+#selection_colors <- c(
+#  "Relaxation (K < 1)" = "#E69F00",   # Blue
+#  "Intensification (K > 1)" = "#009E73" # Red
+#)
+
+
+# Step 2: Plot function with 5 top labels per selection type
+plot_group_with_labels <- function(group_name) {
+  df_group <- df_filtered_clean %>% filter(group == group_name)
+
+  # Top 5 relaxed and top 5 intensified by FDR
+  top_relaxed <- df_group %>%
+    filter(Selection == "Relaxation (K < 1)") %>%
+    arrange(FDR_Adjusted_P) %>%
+    slice_head(n = 5)
+
+  top_intensified <- df_group %>%
+    filter(Selection == "Intensification (K > 1)") %>%
+    arrange(FDR_Adjusted_P) %>%
+    slice_head(n = 5)
+
+  top_genes <- bind_rows(top_relaxed, top_intensified)
+
+  ggplot(df_group, aes(x = logK, y = logFDR, color = Selection)) +
+    geom_point(alpha = 0.7, size = 2) +
+    geom_hline(yintercept = -log10(0.001), linetype = "dashed", color = "grey30", linewidth = 0.4) +
+    geom_text_repel(
+      data = top_genes,
+      aes(label = Gene_Symbol),
+      size = 3,
+      box.padding = 0.4,
+      max.overlaps = Inf,
+      min.segment.length = 0,
+      segment.color = "grey50"
+    ) +
+    scale_color_manual(values = selection_colors) +
+    labs(
+      title = paste0(group_name, ": Selection Pressure Landscape"),
+      x = expression(log[10]~"(K-value)"),
+      y = expression(-log[10]~"(FDR)"),
+      color = NULL
+    ) +
+    theme(
+      panel.background = element_blank(),
+      plot.background = element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(color = "black"),
+      axis.ticks = element_line(color = "black"),
+      axis.ticks.length = unit(0.2, "cm"),
+      axis.text = element_text(color = "black", size = 12),
+      axis.title = element_text(color = "black", size = 14),
+      legend.position = "top",
+      legend.text = element_text(size = 12),
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+    )
+}
+
+# Plot ELLSM
+plot_ellsm <- plot_group_with_labels("ELLSM")
+print(plot_ellsm)
+
+
+# Save as PNG and PDF
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/RELAX_ELLSM_Plot_fdr0001.png", plot =plot_ellsm, width = 5, height = 6, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/RELAX_ELLSM_Plot_fdr0001.pdf", plot =plot_ellsm, width = 5, height = 6)
+
+# Plot BMAL
+plot_bmal <- plot_group_with_labels("BMAL")
+print(plot_bmal)
+
+# Save as PNG and PDF
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/RELAX_BMAL_Plot_fdr0001.png", plot =plot_bmal, width = 5, height = 6, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/RELAX_BMAL_Plot_fdr0001.pdf", plot =plot_bmal, width = 5, height = 6)
+
+
+
+
+
+# Plot BMAL
+#plot_bmal <- plot_group_with_labels("BMAL", top_n = 10)
+print(plot_bmal)
+# Save as PNG and PDF
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/RELAX_BMAL_Plot_fdr0001.png", plot =plot_bmal, width = 5, height = 6, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/RELAX_rerun/RELAX_BMAL_Plot_fdr0001.pdf", plot =plot_bmal, width = 5, height = 6)
+
+
+
+```
+
+plot Venn diagram for 1 > K < 1
+```{r}
+
+library(VennDiagram)
+library(dplyr)
+
+# Filter significant intensification and relaxation genes
+df_sig <- df_filtered %>%
+  filter(FDR_Adjusted_P < 0.01)
+head(df_sig)
+tail(df_sig)
+
+# Intensification sets
+int_ellsm <- df_sig %>%
+  filter(group == "ELLSM", K_value > 1) %>%
+  pull(Gene_Symbol) %>% unique()
+
+int_bmal <- df_sig %>%
+  filter(group == "BMAL", K_value > 1) %>%
+  pull(Gene_Symbol) %>% unique()
+
+# Relaxation sets
+rel_ellsm <- df_sig %>%
+  filter(group == "ELLSM", K_value < 1) %>%
+  pull(Gene_Symbol) %>% unique()
+
+rel_bmal <- df_sig %>%
+  filter(group == "BMAL", K_value < 1) %>%
+  pull(Gene_Symbol) %>% unique()
+
+# Plot: Intensification
+library(VennDiagram)
+library(grid)
+
+# Intensification Venn (K > 1)
+venn_int <- venn.diagram(
+  x = list(
+    ELLSM = int_ellsm,
+    BMAL = int_bmal
+  ),
+  category.names = c("ELLSM", "BMAL"),
+  filename = NULL,  # Don't write directly to file
+  imagetype = "png",
+  height = 2000,
+  width = 2000,
+  resolution = 300,
+  fill = c("#D55E00", "#E69F00"),
+  alpha = 0.5,
+  cex = 1.5,
+  fontface = "bold",
+  cat.cex = 1.5,
+  cat.fontface = "bold",
+  cat.pos = 0
+)
+
+# Save manually
+png("venn_intensification.png", width = 2000, height = 2000, res = 300)
+grid.draw(venn_int)
+title("Intensification (K > 1, FDR < 0.01)", line = -2, cex.main = 1.5)
+dev.off()
+
+# Relaxation Venn (K < 1)
+venn_rel <- venn.diagram(
+  x = list(
+    ELLSM = rel_ellsm,
+    BMAL = rel_bmal
+  ),
+  category.names = c("ELLSM", "BMAL"),
+  filename = NULL,
+  imagetype = "png",
+  height = 2000,
+  width = 2000,
+  resolution = 300,
+  fill = c("#0072B2", "#56B4E9"),
+  alpha = 0.5,
+  cex = 1.5,
+  fontface = "bold",
+  cat.cex = 1.5,
+  cat.fontface = "bold",
+  cat.pos = 0
+)
+
+png("venn_relaxation.png", width = 2000, height = 2000, res = 300)
+grid.draw(venn_rel)
+title("Relaxation (K < 1, FDR < 0.01)", line = -2, cex.main = 1.5)
+dev.off()
+
+
+
+
+
+```
+
+
+Show total number of significantly intensified/relaxed genes by group
+```{r }
+df_sig <- df_filtered %>% filter(FDR_Adjusted_P < 0.01)
+
+
+library(dplyr)
+library(ggplot2)
+
+# Categorize genes by selection direction and group
+summary_df <- df_sig %>%
+  mutate(Selection = ifelse(K_value > 1, "Intensified", "Relaxed")) %>%
+  group_by(group, Selection) %>%
+  summarise(Count = n(), .groups = "drop")
+
+print(summary_df)
+
+
+# Bar plot
+ggplot(summary_df, aes(x = group, y = Count, fill = Selection)) +
+  geom_bar(stat = "identity", position = "stack", width = 0.6) +
+  scale_fill_manual(values = c("Intensified" = "#e31a1c", "Relaxed" = "#1f78b4")) +
+  labs(
+    title = "Number of Genes Under Selection Shift (FDR < 0.01)",
+    x = "Group",
+    y = "Gene Count",
+    fill = "Selection Direction"
+  ) +
+  theme_minimal(base_size = 14)
+ggsave("Barplot_SelectionShift_by_Group.png", width = 7, height = 5, dpi = 600)
+ggsave("Barplot_SelectionShift_by_Group.pdf", width = 7, height = 5)
+
+
+
+
+#####################################
+# Create proportion data for donut chart
+donut_df <- summary_df %>%
+  group_by(group) %>%
+  mutate(prop = Count / sum(Count), 
+         ypos = cumsum(prop) - 0.5 * prop)
+
+# Donut plot
+ggplot(donut_df, aes(x = 2, y = prop, fill = Selection)) +
+  geom_bar(stat = "identity", width = 1, color = "white") +
+  coord_polar(theta = "y") +
+  facet_wrap(~ group) +
+  geom_text(aes(y = ypos, label = paste0(Count)), color = "white", size = 5) +
+  scale_fill_manual(values = c("Intensified" = "#e31a1c", "Relaxed" = "#1f78b4")) +
+  xlim(0.5, 2.5) +
+  theme_void() +
+  theme(
+    legend.title = element_blank(),
+    strip.text = element_text(size = 14)
+  ) +
+  ggtitle("Distribution of Genes Under Selection Shift (FDR < 0.01)")
+ggsave("Donut_SelectionShift_by_Group.png", width = 8, height = 5, dpi = 600)
+ggsave("Donut_SelectionShift_by_Group.pdf", width = 8, height = 5)
+```
+
+
+
+```{r }
+
+#install.packages("UpSetR")
+library(UpSetR)
+
+# Replace these with your actual gene vectors
+bmal_genes <- unique(c(high_bmal_genes, low_bmal_genes))
+ellsm_genes <- unique(c(high_ellsm_genes, low_ellsm_genes))
+
+# Combine all genes
+all_genes <- unique(c(bmal_genes, ellsm_genes))
+
+# Create a data frame indicating gene membership
+upset_df <- data.frame(
+  Gene = all_genes,
+  BMAL = all_genes %in% bmal_genes,
+  ELLSM = all_genes %in% ellsm_genes
+)
+
+# Step 3: Assign rownames (gene symbols)
+rownames(upset_df) <- all_genes
+
+# Step 4: Add a column to identify sets (needed by UpSetR)
+upset_df$gene <- rownames(upset_df)
+
+# Remove the 'gene' column — keep only TRUE/FALSE matrix
+upset_df_fixed <- upset_df[, c("BMAL", "ELLSM")]
+
+# Now plot the UpSet
+UpSetR::upset(
+  upset_df_fixed,
+  sets = c("BMAL", "ELLSM"),
+  sets.bar.color = "#56B4E9",
+  main.bar.color = "#E69F00",
+  order.by = "freq",
+  nintersects = NA,
+  text.scale = 1.5
+)
+
+
+```
+
+Functional annotation
+
+```{r }
+df_geneID <- df$Gene_Symbol
+head(df_geneID)
+
+################################################################################
+
+
+# Add group info
+bmal$group <- "BMAL"
+ellsm$group <- "ELLSM"
+
+# Combine
+df <- bind_rows(bmal, ellsm)
+
+# Optional: remove NA or infinite p-values
+df <- df %>% filter(!is.na(P_value), is.finite(P_value))
+
+
+# Assuming you've already read your datasets into ellsm and bmal
+# Combine both datasets
+combined_data <- bind_rows(ellsm, bmal)
+
+# Option to log-transform K-values
+combined_data <- combined_data %>%
+  mutate(K_value_log = log10(K_value), .before = Gene_Symbol)
+
+
+# Filter genes with FDR < 0.01 and K_value > 1
+high_k <- combined_data %>%
+  filter(FDR_Adjusted_P < 0.01, K_value > 1)
+
+# Filter genes with FDR < 0.01 and K_value < 1
+low_k <- combined_data %>%
+  filter(FDR_Adjusted_P < 0.01, K_value < 1)
+
+
+
+#Split by Group and Extract Gene Symbols
+
+# For high K
+high_bmal_genes <- high_k %>% filter(group == "BMAL") %>% pull(Gene_Symbol)
+high_ellsm_genes <- high_k %>% filter(group == "ELLSM") %>% pull(Gene_Symbol)
+
+# For low K
+low_bmal_genes <- low_k %>% filter(group == "BMAL") %>% pull(Gene_Symbol)
+low_ellsm_genes <- low_k %>% filter(group == "ELLSM") %>% pull(Gene_Symbol)
+
+writeLines(high_bmal_genes, "high_bmal_genes.txt")
+
+################################################################################
+
+library(clusterProfiler)
+library(org.Hs.eg.db)  # Assuming you're using human genes
+library(dplyr)
+#install.packages("dose")
+#library(dose)
+
+## Custom background
+background_entrez <- bitr(df_geneID, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+# Convert all 4 gene sets to Entrez IDs
+high_bmal_entrez   <- bitr(high_bmal_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+low_bmal_entrez    <- bitr(low_bmal_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+high_ellsm_entrez  <- bitr(high_ellsm_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+low_ellsm_entrez   <- bitr(low_ellsm_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+#########################################################
+
+length(high_bmal_genes)                  # total gene symbols
+length(high_bmal_entrez$ENTREZID)        # how many successfully mapped
+length(background_entrez$ENTREZID)
+sum(high_bmal_entrez$ENTREZID %in% background_entrez$ENTREZID)
+
+
+
+
+#GO:BP
+go_high_bmal    <- enrichGO(gene = high_bmal_entrez$ENTREZID,   universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.1,qvalueCutoff = 0.99,  readable = TRUE)
+head(go_high_bmal)
+
+go_low_bmal    <- enrichGO(gene = low_bmal_entrez$ENTREZID,   universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, qvalueCutoff = 0.2, readable = TRUE)
+
+head(go_low_bmal)
+
+##
+
+go_high_ellsm  <- enrichGO(gene = high_ellsm_entrez$ENTREZID, universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, qvalueCutoff = 0.2, readable = TRUE)
+
+head(go_high_ellsm)
+
+go_low_ellsm   <- enrichGO(gene = low_ellsm_entrez$ENTREZID,  universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "BP", pAdjustMethod = "BH", pvalueCutoff = 0.05, qvalueCutoff = 0.2, readable = TRUE)
+
+head(go_low_ellsm)
+
+
+#GO:MF
+
+mf_high_bmal    <- enrichGO(gene = high_bmal_entrez$ENTREZID,   universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.1,qvalueCutoff = 0.99,  readable = TRUE)
+head(mf_high_bmal)
+
+mf_low_bmal    <- enrichGO(gene = low_bmal_entrez$ENTREZID,   universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, qvalueCutoff = 0.2, readable = TRUE)
+
+head(mf_low_bmal)
+
+mf_high_ellsm  <- enrichGO(gene = high_ellsm_entrez$ENTREZID, universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, qvalueCutoff = 0.2, readable = TRUE)
+
+head(mf_high_ellsm)
+
+mf_low_ellsm   <- enrichGO(gene = low_ellsm_entrez$ENTREZID,  universe = background_entrez$ENTREZID, OrgDb = org.Hs.eg.db, ont = "MF", pAdjustMethod = "BH", pvalueCutoff = 0.05, qvalueCutoff = 0.2, readable = TRUE)
+
+head(mf_low_ellsm)
+```
+
+KEGG PATHWAYS
+
+```{r }
+#Split by Group and Extract Gene Symbols
+
+# For high K
+high_bmal_genes <- high_k %>% filter(group == "BMAL") %>% pull(Gene_Symbol)
+high_ellsm_genes <- high_k %>% filter(group == "ELLSM") %>% pull(Gene_Symbol)
+
+# For low K
+low_bmal_genes <- low_k %>% filter(group == "BMAL") %>% pull(Gene_Symbol)
+low_ellsm_genes <- low_k %>% filter(group == "ELLSM") %>% pull(Gene_Symbol)
+
+writeLines(high_bmal_genes, "high_bmal_genes.txt")
+
+################################################################################
+
+library(clusterProfiler)
+library(org.Hs.eg.db)  # Assuming you're using human genes
+library(dplyr)
+#install.packages("dose")
+#library(dose)
+
+## Custom background
+background_entrez <- bitr(df_geneID, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+# Convert all 4 gene sets to Entrez IDs
+high_bmal_entrez   <- bitr(high_bmal_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+low_bmal_entrez    <- bitr(low_bmal_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+high_ellsm_entrez  <- bitr(high_ellsm_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+low_ellsm_entrez   <- bitr(low_ellsm_genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+
+
+######################
+
+kegg_low_bmal <- enrichKEGG(gene = low_bmal_entrez$ENTREZID,
+                            universe = background_entrez$ENTREZID,
+                            organism = "hsa",
+                            pvalueCutoff = 0.05,
+                            qvalueCutoff = 0.2)
+
+kegg_high_bmal  <- enrichKEGG(gene = high_bmal_entrez$ENTREZID,  universe = background_entrez$ENTREZID, organism = "hsa", pvalueCutoff = 0.05, qvalueCutoff = 0.2)
+kegg_low_ellsm  <- enrichKEGG(gene = low_ellsm_entrez$ENTREZID,  universe = background_entrez$ENTREZID, organism = "hsa", pvalueCutoff = 0.1, qvalueCutoff = 0.5)
+kegg_high_ellsm <- enrichKEGG(gene = high_ellsm_entrez$ENTREZID, universe = background_entrez$ENTREZID, organism = "hsa", pvalueCutoff = 0.1, qvalueCutoff = 0.9)
+
+head(kegg_low_bmal)
+head(kegg_low_ellsm)
+head(kegg_high_bmal)
+head(kegg_high_ellsm)
+
+
+```
+
+
+WebGestaltR
+
+```{r }
+#install.packages("WebGestaltR")
+library(WebGestaltR)
+
+dir.create("WebGestalt_lowBMAL")
+
+
+
+library(clusterProfiler)
+library(org.Hs.eg.db)
+
+# Convert low_bmal_genes to Entrez
+low_bmal_entrez <- bitr(low_bmal_genes, 
+                        fromType = "SYMBOL", 
+                        toType = "ENTREZID", 
+                        OrgDb = org.Hs.eg.db)
+
+# Convert reference/background genes to Entrez
+background_entrez <- bitr(df_geneID,
+                          fromType = "SYMBOL", 
+                          toType = "ENTREZID", 
+                          OrgDb = org.Hs.eg.db)
+
+
+dir.create("WebGestalt_lowBMAL")
+
+WebGestaltR(enrichMethod = "ORA",
+            organism = "hsapiens", 
+            interestGene = low_bmal_entrez$ENTREZID,
+            interestGeneType = "entrezgene",
+            referenceGene = background_entrez$ENTREZID,
+            referenceGeneType = "entrezgene",
+            isOutput = TRUE,
+            outputDirectory = "WebGestalt_lowBMAL",
+            projectName = "low_bmal_ORA",
+            enrichDatabase = "geneontology_Biological_Process")
+```
+

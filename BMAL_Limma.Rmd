@@ -1,0 +1,556 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+
+```{r}
+
+
+```
+
+
+
+```{r}
+#install.packages(c("uwot", "Rtsne", "vegan"), repos = "https://cloud.r-project.org")
+library(uwot)
+library(Rtsne)
+library(vegan)
+library(pheatmap)
+library(tidyr)
+library(lme4)
+library(lmerTest)
+library(ggplot2)
+library(ggrepel)
+library(readr)
+library(readxl)
+library(tibble)
+
+dt <- load("C:/Users/dell/Downloads/Expression_Matrix.RData")
+dt 
+str(metainfo)
+head(rawdata)
+table(metainfo$Scientific_name)
+head(bc_rpkm_tmm_log2_data)
+
+
+```
+
+
+```{r}
+
+# ===============================
+# Parameters
+# ===============================
+
+
+# your species of interest
+target_species <- c(
+  "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", "Homo_sapiens", # BMAL
+  "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", # ELLSM
+   "Mus_musculus", "Canis_lupus", "Capra_hircus"              # REF
+)
+
+# 1. Filter metainfo to only those species
+meta_subset <- metainfo[metainfo$Scientific_name %in% target_species, ]
+
+# 2. Get matching sample names from the metadata
+samples_keep <- apply(meta_subset[, c("Scientific_name", "Organ", "Sample")], 1, paste, collapse = ".")
+
+# BUT: in bc_rpkm_tmm_log2_data the colnames look like: "Species.Organ.Sample"
+# so we can instead match by grepl
+cols_keep <- grep(paste(target_species, collapse="|"), colnames(bc_rpkm_tmm_log2_data), value = TRUE)
+
+# 3. Subset the expression matrix
+expr_subset <- bc_rpkm_tmm_log2_data[, cols_keep]
+
+# 4. Keep only matching rows of metainfo (to keep consistency)
+meta_subset <- meta_subset[paste(meta_subset$Scientific_name, meta_subset$Organ, meta_subset$Sample, sep=".") %in% cols_keep, ]
+
+# Check results
+dim(expr_subset)
+head(colnames(expr_subset))
+head(meta_subset)
+
+
+```
+
+
+
+```{r}
+
+# your species of interest
+target_species <- c(
+  "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", "Homo_sapiens", # BMAL
+  "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", # ELLSM
+   "Mus_musculus", "Canis_lupus", "Capra_hircus"              # REF
+)
+
+# Example: define groups manually
+BMAL_species <- c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", "Homo_sapiens")  # elephants etc.
+ELLSM_species <- c("Heterocephalus_glaber", "Myotis_brandtii")  # bats
+REF_species <- setdiff(unique(meta_subset$Scientific_name),
+                       c(BMAL_species, ELLSM_species))
+
+# Add group column
+meta_subset$Group <- ifelse(meta_subset$Scientific_name %in% BMAL_species, "BMAL",
+                     ifelse(meta_subset$Scientific_name %in% ELLSM_species, "ELLSM", "REF"))
+
+
+
+library(dplyr)
+
+
+# ==============================
+# Load merged LMM results
+# ==============================
+output_dir <- "~/RELAX_Analysis_R/Analysis_Evo/Gene_Exp_RELAX/LMM_Myotis"
+merged_results <- read_csv(file.path(output_dir, "LMM_results_ALL_merged.csv"))
+
+
+# Load merged LMM results
+merged_results <- read_csv(file.path(output_dir, "LMM_results_ALL_merged.csv"))
+
+# Extract significant genes (adjust threshold as needed)
+sig_genes <- merged_results %>%
+  filter(p_adj < 0.01, var_resid < 0.02) %>%   # or p_value < 0.05, depending on your column names
+  pull(Gene) %>%           # replace "Gene" with the actual gene ID column name
+  unique()
+
+# Subset expression matrix to only significant genes
+expr_sig <- expr_subset[rownames(expr_subset) %in% sig_genes, ]
+
+
+
+```
+
+
+```{r}
+# Keep only your selected species
+expr_target <- expr_subset[, grepl(paste(target_species, collapse = "|"), colnames(expr_subset)) &
+                             grepl("Kidney", colnames(expr_subset))]
+
+target_organ <- "Kidney"
+
+meta_target <- metainfo %>%
+  filter(Scientific_name %in% target_species & Organ == target_organ)
+
+
+```
+
+
+
+
+USING Bowhead Whale AS A FIRST EXAMPLE FOR BMAL vs REF
+
+
+
+```{r}
+library(limma)
+
+# Design matrix
+group <- factor(meta_target$Scientific_name)
+design <- model.matrix(~0 + group)
+colnames(design) <- levels(group)
+
+fit <- lmFit(expr_target, design)
+
+# Contrasts of interest
+contrasts <- makeContrasts(
+  BheadWhale_vs_Mus   = Balaena_mysticetus - Mus_musculus,
+  BheadWhale_vs_Canis = Balaena_mysticetus - Canis_lupus,
+  BheadWhale_vs_Capra = Balaena_mysticetus - Capra_hircus,
+  levels = design
+)
+
+fit2 <- contrasts.fit(fit, contrasts)
+fit2 <- eBayes(fit2)
+
+###########################################################
+
+
+# BheadWhale vs Mus musculus
+top_BheadWhale_vs_Mus <- topTable(fit2, coef="BheadWhale_vs_Mus", number=Inf, adjust.method="BH")
+head(top_BheadWhale_vs_Mus)
+
+# BheadWhale vs Canis lupus
+top_BheadWhale_vs_Canis <- topTable(fit2, coef="BheadWhale_vs_Canis", number=Inf, adjust.method="BH")
+
+# BheadWhale vs Capra hircus
+top_BheadWhale_vs_Capra <- topTable(fit2, coef="BheadWhale_vs_Capra", number=Inf, adjust.method="BH")
+
+sig_BheadWhale_vs_Mus <- top_BheadWhale_vs_Mus[top_BheadWhale_vs_Mus$adj.P.Val < 0.05, ]
+sig_BheadWhale_vs_Mus$direction <- ifelse(sig_BheadWhale_vs_Mus$logFC > 0, "Up", "Down")
+
+
+sig_BheadWhale_vs_Canis <- top_BheadWhale_vs_Canis[top_BheadWhale_vs_Canis$adj.P.Val < 0.05, ]
+sig_BheadWhale_vs_Canis$direction <- ifelse(sig_BheadWhale_vs_Canis$logFC > 0, "Up", "Down")
+
+
+sig_BheadWhale_vs_Capra <- top_BheadWhale_vs_Capra[top_BheadWhale_vs_Capra$adj.P.Val < 0.05, ]
+sig_BheadWhale_vs_Capra$direction <- ifelse(sig_BheadWhale_vs_Capra$logFC > 0, "Up", "Down")
+
+
+
+##If a gene is up in BheadWhale relative to all three reference species, it might indicate a robust species-specific expression
+
+
+library(dplyr)
+
+# Add gene names as a column
+sig_BheadWhale_vs_Mus <- sig_BheadWhale_vs_Mus %>%
+  tibble::rownames_to_column(var = "Gene")
+
+sig_BheadWhale_vs_Canis <- sig_BheadWhale_vs_Canis %>%
+  tibble::rownames_to_column(var = "Gene")
+
+sig_BheadWhale_vs_Capra <- sig_BheadWhale_vs_Capra %>%
+  tibble::rownames_to_column(var = "Gene")
+
+# Add directional label
+sig_BheadWhale_vs_Mus <- sig_BheadWhale_vs_Mus %>%
+  mutate(direction = ifelse(logFC > 0, "Up", "Down"))
+
+sig_BheadWhale_vs_Canis <- sig_BheadWhale_vs_Canis %>%
+  mutate(direction = ifelse(logFC > 0, "Up", "Down"))
+
+sig_BheadWhale_vs_Capra <- sig_BheadWhale_vs_Capra %>%
+  mutate(direction = ifelse(logFC > 0, "Up", "Down"))
+
+# Now merge
+directional_df <- sig_BheadWhale_vs_Mus %>%
+  select(Gene, logFC, direction) %>%
+  rename(logFC_Mus = logFC, dir_Mus = direction) %>%
+  inner_join(sig_BheadWhale_vs_Canis %>%
+               select(Gene, logFC, direction) %>%
+               rename(logFC_Canis = logFC, dir_Canis = direction),
+             by = "Gene") %>%
+  inner_join(sig_BheadWhale_vs_Capra %>%
+               select(Gene, logFC, direction) %>%
+               rename(logFC_Capra = logFC, dir_Capra = direction),
+             by = "Gene")
+
+
+
+
+##CONSISTENTLY UP && DOWN GENES IN BheadWhale vs REF
+
+
+library(ggplot2)
+library(reshape2)
+
+
+library(dplyr)
+
+# Assuming directional_df has columns:
+# Gene, logFC_Mus, dir_Mus, logFC_Canis, dir_Canis, logFC_Capra, dir_Capra
+
+# Genes consistently UP across all comparisons
+consistently_up <- directional_df %>%
+  filter(logFC_Mus > 1 & logFC_Canis > 1 & logFC_Capra > 1 & dir_Mus == "Up" & dir_Canis == "Up" & dir_Capra == "Up") %>%
+  pull(Gene)
+
+# Genes consistently DOWN across all comparisons
+consistently_down <- directional_df %>%
+  filter(logFC_Mus < -1 & logFC_Canis < -1 & logFC_Capra < -1 &dir_Mus == "Down" & dir_Canis == "Down" & dir_Capra == "Down") %>%
+  pull(Gene)
+
+# Save to text files
+writeLines(consistently_up, "C:/Users/dell/Documents/Analysis_Evo/BMAL_Limma/Consistently_Up_Genes_in_BheadWhale_against_REF.txt")
+writeLines(consistently_down, "C:/Users/dell/Documents/Analysis_Evo/BMAL_Limma/Consistently_Down_Genes_in_BheadWhale_against_REF.txt")
+
+# Check counts
+length(consistently_up)
+length(consistently_down)
+
+
+
+##ARE LMM SIGNIFICANT GENES SUBSET TO CONSISTENTLY SIGNIFICANT GENES IN BheadWhale?
+
+# ==============================
+# Load merged LMM results
+# ==============================
+output_dir <- "~/RELAX_Analysis_R/Analysis_Evo/Gene_Exp_RELAX/LMM_Myotis"
+merged_results <- read_csv(file.path(output_dir, "LMM_results_ALL_merged.csv"))
+
+# ==============================
+# 1. Global p-value adjustment
+# ==============================
+merged_results <- merged_results %>%
+  mutate(p_adj_global = p.adjust(p_value, method = "BH"))
+
+
+# filter significant genes (p_adj <= 0.05)
+LMM_sig_genes <- merged_results %>%
+  filter(p_adj <= 0.01, var_resid < 0.01)
+
+summary(merged_results$var_resid)
+sig_ELLSM_kidney <- LMM_sig_genes %>% filter(Organ == "Kidney", Comparison == "BMAL_vs_REF") %>% pull(Gene)
+
+
+
+
+#################
+
+# Subset directional_df to only the sig_ELLSM_kidney genes
+sig_kidney_dir <- directional_df %>%
+  filter(Gene %in% sig_ELLSM_kidney)
+
+# Genes that are consistently UP
+sig_kidney_up <- sig_kidney_dir %>%
+  filter(logFC_Mus > 0 & logFC_Canis > 0 & logFC_Capra > 0 &
+           dir_Mus == "Up" & dir_Canis == "Up" & dir_Capra == "Up") %>%
+  pull(Gene)
+
+# Genes that are consistently DOWN
+sig_kidney_down <- sig_kidney_dir %>%
+  filter(logFC_Mus < 0 & logFC_Canis < 0 & logFC_Capra < 0 &
+           dir_Mus == "Down" & dir_Canis == "Down" & dir_Capra == "Down") %>%
+  pull(Gene)
+
+# Quick summary
+bhw <- list(
+  consistently_up = sig_kidney_up,
+  consistently_down = sig_kidney_down
+)
+
+
+```
+
+VISUALIZATION OF BHW RESULTS
+
+```{r}
+library(EnhancedVolcano)
+library(patchwork)
+
+# Create a combined volcano plot
+p1 <- EnhancedVolcano(top_BheadWhale_vs_Mus,
+    lab = rownames(top_BheadWhale_vs_Mus),
+    x = 'logFC', y = 'adj.P.Val',
+    title = 'Bowhead Whale vs Mouse',
+    pCutoff = 0.05, FCcutoff = 1)
+
+p2 <- EnhancedVolcano(top_BheadWhale_vs_Canis,
+    lab = rownames(top_BheadWhale_vs_Canis),
+    x = 'logFC', y = 'adj.P.Val',
+    title = 'Bowhead Whale vs Dog',
+    pCutoff = 0.05, FCcutoff = 1)
+
+p3 <- EnhancedVolcano(top_BheadWhale_vs_Capra,
+    lab = rownames(top_BheadWhale_vs_Capra),
+    x = 'logFC', y = 'adj.P.Val',
+    title = 'Bowhead Whale vs Goat',
+    pCutoff = 0.05, FCcutoff = 1)
+
+# Combine plots
+combined_plot <- p1 / p2 / p3
+ggsave("C:/Users/dell/Documents/Analysis_Evo/BMAL_Limma/bowhead_volcano_comparisons.pdf", combined_plot, width = 10, height = 12)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/BMAL_Limma/bowhead_volcano_comparisons.png", combined_plot, width = 10, height = 12, dpi = 600)
+
+
+library(VennDiagram)
+
+# Create Venn diagram
+venn.diagram(
+    x = list(
+        Mouse = rownames(sig_BheadWhale_vs_Mus),
+        Dog = rownames(sig_BheadWhale_vs_Canis),
+        Goat = rownames(sig_BheadWhale_vs_Capra)
+    ),
+    filename = "bowhead_venn_diagram.png",
+    output = TRUE,
+    fill = c("red", "blue", "green"),
+    alpha = 0.5,
+    cat.cex = 1.5,
+    cex = 1.5
+)
+
+```
+
+
+
+
+USING Homo_sapiens Whale AS A SECOND EXAMPLE FOR BMAL vs REF
+
+```{r}
+library(limma)
+
+# Design matrix
+group <- factor(meta_target$Scientific_name)
+design <- model.matrix(~0 + group)
+colnames(design) <- levels(group)
+
+fit <- lmFit(expr_target, design)
+
+# Contrasts of interest
+contrasts <- makeContrasts(
+  Hsapien_vs_Mus   = Homo_sapiens - Mus_musculus,
+  Hsapien_vs_Canis = Homo_sapiens - Canis_lupus,
+  Hsapien_vs_Capra = Homo_sapiens - Capra_hircus,
+  levels = design
+)
+
+fit2 <- contrasts.fit(fit, contrasts)
+fit2 <- eBayes(fit2)
+
+###########################################################
+
+
+# Hsapien vs Mus musculus
+top_Hsapien_vs_Mus <- topTable(fit2, coef="Hsapien_vs_Mus", number=Inf, adjust.method="BH")
+head(top_Hsapien_vs_Mus)
+
+# Hsapien vs Canis lupus
+top_Hsapien_vs_Canis <- topTable(fit2, coef="Hsapien_vs_Canis", number=Inf, adjust.method="BH")
+
+# Hsapien vs Capra hircus
+top_Hsapien_vs_Capra <- topTable(fit2, coef="Hsapien_vs_Capra", number=Inf, adjust.method="BH")
+
+sig_Hsapien_vs_Mus <- top_Hsapien_vs_Mus[top_Hsapien_vs_Mus$adj.P.Val < 0.05, ]
+sig_Hsapien_vs_Mus$direction <- ifelse(sig_Hsapien_vs_Mus$logFC > 0, "Up", "Down")
+
+
+sig_Hsapien_vs_Canis <- top_Hsapien_vs_Canis[top_Hsapien_vs_Canis$adj.P.Val < 0.05, ]
+sig_Hsapien_vs_Canis$direction <- ifelse(sig_Hsapien_vs_Canis$logFC > 0, "Up", "Down")
+
+
+sig_Hsapien_vs_Capra <- top_Hsapien_vs_Capra[top_Hsapien_vs_Capra$adj.P.Val < 0.05, ]
+sig_Hsapien_vs_Capra$direction <- ifelse(sig_Hsapien_vs_Capra$logFC > 0, "Up", "Down")
+
+
+
+##If a gene is up in Hsapien relative to all three reference species, it might indicate a robust species-specific expression
+
+
+library(dplyr)
+
+# Add gene names as a column
+sig_Hsapien_vs_Mus <- sig_Hsapien_vs_Mus %>%
+  tibble::rownames_to_column(var = "Gene")
+
+sig_Hsapien_vs_Canis <- sig_Hsapien_vs_Canis %>%
+  tibble::rownames_to_column(var = "Gene")
+
+sig_Hsapien_vs_Capra <- sig_Hsapien_vs_Capra %>%
+  tibble::rownames_to_column(var = "Gene")
+
+# Add directional label
+sig_Hsapien_vs_Mus <- sig_Hsapien_vs_Mus %>%
+  mutate(direction = ifelse(logFC > 0, "Up", "Down"))
+
+sig_Hsapien_vs_Canis <- sig_Hsapien_vs_Canis %>%
+  mutate(direction = ifelse(logFC > 0, "Up", "Down"))
+
+sig_Hsapien_vs_Capra <- sig_Hsapien_vs_Capra %>%
+  mutate(direction = ifelse(logFC > 0, "Up", "Down"))
+
+# Now merge
+directional_df <- sig_Hsapien_vs_Mus %>%
+  select(Gene, logFC, direction) %>%
+  rename(logFC_Mus = logFC, dir_Mus = direction) %>%
+  inner_join(sig_Hsapien_vs_Canis %>%
+               select(Gene, logFC, direction) %>%
+               rename(logFC_Canis = logFC, dir_Canis = direction),
+             by = "Gene") %>%
+  inner_join(sig_Hsapien_vs_Capra %>%
+               select(Gene, logFC, direction) %>%
+               rename(logFC_Capra = logFC, dir_Capra = direction),
+             by = "Gene")
+
+
+
+
+##CONSISTENTLY UP && DOWN GENES IN Hsapien vs REF
+
+
+library(ggplot2)
+library(reshape2)
+
+
+library(dplyr)
+
+# Assuming directional_df has columns:
+# Gene, logFC_Mus, dir_Mus, logFC_Canis, dir_Canis, logFC_Capra, dir_Capra
+
+# Genes consistently UP across all comparisons
+consistently_up <- directional_df %>%
+  filter(logFC_Mus > 1 & logFC_Canis > 1 & logFC_Capra > 1 & dir_Mus == "Up" & dir_Canis == "Up" & dir_Capra == "Up") %>%
+  pull(Gene)
+
+# Genes consistently DOWN across all comparisons
+consistently_down <- directional_df %>%
+  filter(logFC_Mus < -1 & logFC_Canis < -1 & logFC_Capra < -1 &dir_Mus == "Down" & dir_Canis == "Down" & dir_Capra == "Down") %>%
+  pull(Gene)
+
+# Save to text files
+writeLines(consistently_up, "C:/Users/dell/Documents/Analysis_Evo/BMAL_Limma/Consistently_Up_Genes_in_Hsapien_against_REF.txt")
+writeLines(consistently_down, "C:/Users/dell/Documents/Analysis_Evo/BMAL_Limma/Consistently_Down_Genes_in_Hsapien_against_REF.txt")
+
+# Check counts
+length(consistently_up)
+length(consistently_down)
+
+
+
+##ARE LMM SIGNIFICANT GENES SUBSET TO CONSISTENTLY SIGNIFICANT GENES IN Hsapien?
+
+# ==============================
+# Load merged LMM results
+# ==============================
+output_dir <- "~/RELAX_Analysis_R/Analysis_Evo/Gene_Exp_RELAX/LMM_Myotis"
+merged_results <- read_csv(file.path(output_dir, "LMM_results_ALL_merged.csv"))
+
+# ==============================
+# 1. Global p-value adjustment
+# ==============================
+merged_results <- merged_results %>%
+  mutate(p_adj_global = p.adjust(p_value, method = "BH"))
+
+
+# filter significant genes (p_adj <= 0.05)
+LMM_sig_genes <- merged_results %>%
+  filter(p_adj <= 0.01, var_resid < 0.01)
+
+#summary(merged_results$var_resid)
+sig_ELLSM_kidney <- LMM_sig_genes %>% filter(Organ == "Kidney", Comparison == "ELLSM_vs_REF") %>% pull(Gene)
+
+
+
+
+#################
+
+# Subset directional_df to only the sig_ELLSM_kidney genes
+sig_kidney_dir <- directional_df %>%
+  filter(Gene %in% sig_ELLSM_kidney)
+
+# Genes that are consistently UP
+sig_kidney_up <- sig_kidney_dir %>%
+  filter(logFC_Mus > 0 & logFC_Canis > 0 & logFC_Capra > 0 &
+           dir_Mus == "Up" & dir_Canis == "Up" & dir_Capra == "Up") %>%
+  pull(Gene)
+
+# Genes that are consistently DOWN
+sig_kidney_down <- sig_kidney_dir %>%
+  filter(logFC_Mus < 0 & logFC_Canis < 0 & logFC_Capra < 0 &
+           dir_Mus == "Down" & dir_Canis == "Down" & dir_Capra == "Down") %>%
+  pull(Gene)
+
+# Quick summary
+ list(
+  consistently_up = sig_kidney_up,
+  consistently_down = sig_kidney_down
+)
+
+
+```
+
+
+
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.

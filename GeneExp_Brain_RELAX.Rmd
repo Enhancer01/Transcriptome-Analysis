@@ -1,0 +1,700 @@
+---
+title: "Meta_RNA_Seq_RELAX"
+author: "Olatunde Omotoso"
+date: "2025-07-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r }
+library("swirl")
+#swirl()
+dt <- load("C:/Users/dell/Downloads/Expression_Matrix.RData")
+dt
+head(bc_rpkm_tmm_log2_data)
+head(metainfo)
+str(metainfo)
+head(rawdata)
+table(metainfo$Scientific_name)
+
+
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r }
+
+
+unique(metainfo$Scientific_name)
+
+#target_species <- c(
+#  "Delphinus_delphis", "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",
+#  "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Myotis_laniger", "Rhinolophus_ferrumequinum",
+#  "Macaca_mulatta", "Mesocricetus_auratus", "Microcebus_murinus", "Monodelphis_domestica", "Mus_musculus",
+#  "Oryctolagus_cuniculus", "Rattus_norvegicus", "Tupaia_belangeri", "Sus_scrofa", "Bos_taurus",
+#  "Callithrix_jacchus", "Canis_lupus", "Capra_hircus", "Cavia_porcellus", "Erinaceus_amurensis", "Felis_catus"
+#)
+
+
+target_species <- c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum", "Microcebus_murinus", "Mus_musculus", "Canis_lupus", "Capra_hircus", "Bos_taurus")
+#Subset metainfo for matching species (CREATE A SUBSET OF NEEDED TAXA)
+
+filtered_meta <- metainfo[metainfo$Scientific_name %in% target_species, ]
+
+
+#Match sample names to column names in expression matrix
+
+
+samples_to_keep <- rownames(filtered_meta)
+expr_subset <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% samples_to_keep]
+
+
+
+expr_t <- t(expr_subset)
+
+
+# Keep only genes (columns) with non-zero variance
+expr_t_filtered <- expr_t[, apply(expr_t, 2, var) != 0]
+
+# Now run PCA
+pca <- prcomp(expr_t_filtered, scale. = TRUE)
+
+
+
+```
+
+
+
+Add Group Labels (ELLSM, BMAL, Typical)
+
+
+```{r }
+#Extract PCA coordinate
+
+pca_df <- as.data.frame(pca$x)
+pca_df$Sample <- rownames(pca_df)
+
+# Join with filtered_meta
+pca_df <- merge(pca_df, filtered_meta, by.x = "Sample", by.y = "row.names")
+
+
+
+
+pca_df$Group <- dplyr::case_when(
+  pca_df$Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum") ~ "ELLSM",
+  pca_df$Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis") ~ "BMAL",
+  TRUE ~ "Reference"
+)
+
+
+
+```
+
+
+
+  PLOT PCA
+  
+  
+```{r }
+
+library(ggplot2)
+library(ggrepel)
+
+ggplot(pca_df, aes(x = PC1, y = PC2, color = Group, shape = Organ)) +
+  geom_point(size = 3) +
+  theme_minimal() +
+  labs(title = "PCA of Expression Data",
+       x = paste0("PC1 (", round(summary(pca)$importance[2, 1]*100, 1), "% variance)"),
+       y = paste0("PC2 (", round(summary(pca)$importance[2, 2]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Reference" = "#7570b3"))
+
+
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_allOrgan_plot1.png", width = 8, height = 6, dpi = 600)
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_allOrgan_plot1.pdf", width = 8, height = 6)
+
+```
+
+PLOT PC3 and PC4 TO CHECK FOR HIDDEN STRUCTURE
+
+```{r }
+
+# Add PC3 and PC4 to pca_df
+pca_df$PC3 <- pca$x[, 3]
+pca_df$PC4 <- pca$x[, 4]
+
+# Plot PC3 vs PC4
+ggplot(pca_df, aes(x = PC3, y = PC4, color = Group, shape = Organ)) +
+  geom_point(size = 3) +
+  theme_minimal() +
+  labs(title = "PCA of Expression Data (PC3 vs PC4)",
+       x = paste0("PC3 (", round(summary(pca)$importance[2, 3]*100, 1), "% variance)"),
+       y = paste0("PC4 (", round(summary(pca)$importance[2, 4]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Typical" = "#7570b3"))
+
+
+
+```
+
+
+Run PCA Per Organ
+To examine patterns within each organ separately, follow this procedure. Let's do it for Brain first (you can repeat for others):
+
+BRAIN
+
+```{r }
+
+
+brain_meta <- filtered_meta[filtered_meta$Organ == "Brain", ]
+brain_samples <- rownames(brain_meta)
+expr_brain <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% brain_samples]
+
+#TRanspose
+
+expr_brain_t <- t(expr_brain)
+expr_brain_t <- expr_brain_t[, apply(expr_brain_t, 2, var) > 0]  # Remove constant genes
+
+
+#Run PCA
+
+
+pca_brain <- prcomp(expr_brain_t, scale. = TRUE)
+
+
+
+#PREPARE METADATA and Plot
+
+
+
+pca_brain_df <- as.data.frame(pca_brain$x)
+pca_brain_df$Sample <- rownames(pca_brain_df)
+
+# Merge with metadata
+pca_brain_df <- merge(pca_brain_df, brain_meta, by.x = "Sample", by.y = "row.names")
+
+# Assign Group
+pca_brain_df$Group <- dplyr::case_when(
+  pca_brain_df$Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum") ~ "ELLSM",
+  pca_brain_df$Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis") ~ "BMAL",
+  TRUE ~ "Reference"
+)
+
+
+#PLOT
+
+
+
+ggplot(pca_brain_df, aes(x = PC1, y = PC2, color = Group)) +
+  geom_point(size = 3) +
+  theme_minimal() +
+  labs(title = "Brain PCA",
+       x = paste0("PC1 (", round(summary(pca_brain)$importance[2, 1]*100, 1), "% variance)"),
+       y = paste0("PC2 (", round(summary(pca_brain)$importance[2, 2]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Reference" = "#7570b3"))
+
+
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_brain_plot.png", width = 8, height = 6, dpi = 600)
+
+######################LABEL PLOT##############################
+
+
+
+ggplot(pca_brain_df, aes(x = PC1, y = PC2, color = Group)) +
+  geom_point(size = 3) +
+  geom_text_repel(aes(label = Scientific_name), size = 3, max.overlaps = 100) +  # <-- Add this line
+  theme_minimal() +
+  labs(title = "Brain PCA",
+       x = paste0("PC1 (", round(summary(pca_brain)$importance[2, 1]*100, 1), "% variance)"),
+       y = paste0("PC2 (", round(summary(pca_brain)$importance[2, 2]*100, 1), "% variance)")) +
+  scale_color_manual(values = c("ELLSM" = "#1b9e77", "BMAL" = "#d95f02", "Reference" = "#7570b3"))
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/PCA_brain_plot_label.png", width = 8, height = 6, dpi = 600)
+
+```
+
+
+
+
+
+DEGs ACROSS GROUPS: ELLSM, BMAL, and Typical
+
+
+```{r }
+
+# Add Group information
+filtered_meta$Group <- dplyr::case_when(
+  filtered_meta$Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum") ~ "ELLSM",
+  filtered_meta$Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis") ~ "BMAL",
+  TRUE ~ "Typical"
+)
+
+
+
+#SUBSET
+
+# Keep only brain (or other organ of interest)
+brain_meta <- filtered_meta[filtered_meta$Organ == "Brain", ]
+brain_samples <- rownames(brain_meta)
+expr_brain <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% brain_samples]
+
+# Ensure column order of expression matches rows in metadata
+brain_meta <- brain_meta[match(colnames(expr_brain), rownames(brain_meta)), ]
+
+
+
+#Run Limma
+
+
+#BiocManager::install("limma")
+library(limma)
+
+# Create model matrix
+group_factor <- factor(brain_meta$Group)
+design <- model.matrix(~ 0 + group_factor)
+colnames(design) <- levels(group_factor)
+
+# Fit model
+fit <- lmFit(expr_brain, design)
+
+contrast_matrix <- makeContrasts(
+  BMALvsELLSM = BMAL - ELLSM,
+  BMALvsTypical = BMAL - Typical,
+  ELLSMvsTypical = ELLSM - Typical,
+  levels = design
+)
+
+#Typical; ELLSM; BMAL
+
+
+
+fit2 <- contrasts.fit(fit, contrast_matrix)
+fit2 <- eBayes(fit2)
+
+deg_bmal_brain_ellsm <- topTable(fit2, coef = "BMALvsELLSM", number = Inf, adjust.method = "fdr")
+deg_bmal_brain_typical <- topTable(fit2, coef = "BMALvsTypical", number = Inf, adjust.method = "fdr")
+deg_ellsm_brain_typical <- topTable(fit2, coef = "ELLSMvsTypical", number = Inf, adjust.method = "fdr")
+
+#fit2 <- contrasts.fit(fit, contrast_matrix)
+#fit2 <- eBayes(fit2)
+
+# Top DEGs
+#deg_bmal_brain_ellsm <- topTable(fit2, coef = "BMALvsTypical", number = Inf, adjust = "fdr")
+head(deg_bmal_brain_ellsm)
+head(deg_bmal_brain_typical)
+head(deg_ellsm_brain_typical)
+
+
+
+
+#You can apply a threshold (e.g., adjusted p-value < 0.05 and |log2FC| ≥ 1):
+
+sig_deg_brain_be <- deg_bmal_brain_ellsm[
+  deg_bmal_brain_ellsm$adj.P.Val < 0.05 & abs(deg_bmal_brain_ellsm$logFC) >= 1,
+]
+
+
+sig_deg_brain_bt <- deg_bmal_brain_typical[
+  deg_bmal_brain_typical$adj.P.Val < 0.05 & abs(deg_bmal_brain_typical$logFC) >= 1,
+]
+
+
+sig_deg_brain_et <- deg_ellsm_brain_typical[
+  deg_ellsm_brain_typical$adj.P.Val < 0.05 & abs(deg_ellsm_brain_typical$logFC) >= 1,
+]
+
+
+write.csv(sig_deg_brain_be, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_BMAL_brain_ELLSM_brain.csv", row.names = TRUE)
+
+write.csv(sig_deg_brain_bt, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_BMAL_brain_Typical_brain.csv", row.names = TRUE)
+
+write.csv(sig_deg_brain_et, "C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/DEG_ELLSM_brain_Typical_brain.csv", row.names = TRUE)
+
+```
+
+
+VOLCANO/HEATMAP FOR ELLSM AND TYPICAL
+
+
+```{r }
+
+library(ggplot2)
+library(pheatmap)
+
+# Add significance labels
+deg_ellsm_brain_typical$threshold <- as.factor(
+  ifelse(deg_ellsm_brain_typical$adj.P.Val < 0.05 & abs(deg_ellsm_brain_typical$logFC) >= 1, "Significant", "Not Significant")
+)
+
+# Create plot
+ggplot(deg_ellsm_brain_typical, aes(x = logFC, y = -log10(adj.P.Val), color = threshold)) +
+  geom_point(alpha = 0.6, size = 1.8) +
+  scale_color_manual(values = c("Significant" = "#d95f02", "Not Significant" = "grey70")) +
+  theme_minimal() +
+  labs(title = "Volcano Plot: ELLSM vs Typical",
+       x = "Log2 Fold Change",
+       y = "-Log10 Adjusted P-Value") +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "grey40") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
+  theme(legend.title = element_blank())
+
+
+
+
+
+#HEATMAP FOR ELLSM vs TYPICAL
+
+top50_genes_et <- head(sig_deg_brain_et[order(sig_deg_brain_et$adj.P.Val), ], 50)
+top50_gene_names <- rownames(top50_genes_et)
+
+expr_top50 <- bc_rpkm_tmm_log2_data[top50_gene_names, rownames(brain_meta)]
+
+#########################################################################
+#if (!requireNamespace("biomaRt", quietly = TRUE))
+#  install.packages("BiocManager")
+#BiocManager::install("biomaRt")
+
+library(biomaRt)
+
+#Let's setup the Ensembl Annotation
+#Use the Ensembl human dataset
+ensembl <- useMart("ensembl", dataset = "hsapiens_gene_ensembl")
+
+
+# Extract Ensembl gene IDs from expr_top50
+ensembl_ids <- rownames(expr_top50)
+
+# Remove version suffix if present (e.g., ENSG00000123456.7 → ENSG00000123456)
+ensembl_ids_clean <- gsub("\\.\\d+$", "", ensembl_ids)
+
+# Query Ensembl for mapping
+gene_mapping <- getBM(
+  attributes = c("ensembl_gene_id", "hgnc_symbol"),
+  filters = "ensembl_gene_id",
+  values = ensembl_ids_clean,
+  mart = ensembl
+)
+
+
+# Match and replace Ensembl IDs with gene symbols
+gene_mapping <- gene_mapping[gene_mapping$hgnc_symbol != "", ]  # remove unmapped
+rownames(expr_top50) <- gene_mapping$hgnc_symbol[
+  match(gsub("\\.\\d+$", "", rownames(expr_top50)), gene_mapping$ensembl_gene_id)
+]
+
+
+#########################################################################
+# Z-score normalization (optional)
+expr_scaled <- t(scale(t(expr_top50)))
+
+
+# Create annotation
+annotation_col <- data.frame(
+  Group = factor(brain_meta$Scientific_name,
+                 levels = c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum",
+                            "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",
+                            "Typical"))
+)
+rownames(annotation_col) <- rownames(brain_meta)
+
+
+# Heatmap (same as before)
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top 50 Brain DEGs Across ELLSM, BMAL, and Typical Groups"
+)
+   
+
+
+###################################HEATMAP###############################
+
+
+
+# For high-resolution PNG (600 DPI)
+png("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.png", width = 3000, height = 2400, res = 600)
+pdf("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.pdf", width = 10, height = 8) #
+
+#
+# Plot heatmap
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top 50 Brain DEGs Across ELLSM, BMAL, and Typical Groups")
+
+# Close the device
+dev.off()
+
+
+
+
+#########################
+
+pdf("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.pdf", width = 10, height = 8)
+jpeg("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap1.png", width = 4000, height = 3400, res = 600)
+#tiff("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.tiff", width = 4000, height = 3200, res = 600, compression = "lzw")
+
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top 50 Brain DEGs Across ELLSM, BMAL, and Typical Groups")
+dev.off()
+
+##########################
+
+```
+
+
+
+VOLCANO/HEATMAP FOR BMAL AND TYPICAL
+
+
+```{r }
+
+
+library(ggplot2)
+library(pheatmap)
+
+# Add significance labels
+deg_bmal_brain_typical$threshold <- as.factor(
+  ifelse(deg_bmal_brain_typical$adj.P.Val < 0.05 & abs(deg_bmal_brain_typical$logFC) >= 1, "Significant", "Not Significant")
+)
+
+# Create plot
+ggplot(deg_bmal_brain_typical, aes(x = logFC, y = -log10(adj.P.Val), color = threshold)) +
+  geom_point(alpha = 0.6, size = 1.8) +
+  scale_color_manual(values = c("Significant" = "#d95f02", "Not Significant" = "grey70")) +
+  theme_minimal() +
+  labs(title = "Volcano Plot: BMAL vs Typical",
+       x = "Log2 Fold Change",
+       y = "-Log10 Adjusted P-Value") +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "grey40") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey40") +
+  theme(legend.title = element_blank())
+
+
+#HEATMAP FOR ELLSM vs TYPICAL
+
+top50_genes_bt <- head(sig_deg_brain_bt[order(sig_deg_brain_bt$adj.P.Val), ], 50)
+top50_gene_name <- rownames(top50_genes_bt)
+
+expr_top50 <- bc_rpkm_tmm_log2_data[top50_gene_name, rownames(brain_meta)]
+
+#########################################################################
+#if (!requireNamespace("biomaRt", quietly = TRUE))
+#  install.packages("BiocManager")
+#BiocManager::install("biomaRt")
+
+library(biomaRt)
+
+#Let's setup the Ensembl Annotation
+#Use the Ensembl human dataset
+ensembl <- useMart("ensembl", dataset = "hsapiens_gene_ensembl")
+
+
+# Extract Ensembl gene IDs from expr_top50
+ensembl_ids <- rownames(expr_top50)
+
+# Remove version suffix if present (e.g., ENSG00000123456.7 → ENSG00000123456)
+ensembl_ids_clean <- gsub("\\.\\d+$", "", ensembl_ids)
+
+# Query Ensembl for mapping
+gene_mapping <- getBM(
+  attributes = c("ensembl_gene_id", "hgnc_symbol"),
+  filters = "ensembl_gene_id",
+  values = ensembl_ids_clean,
+  mart = ensembl
+)
+
+
+# Match and replace Ensembl IDs with gene symbols
+gene_mapping <- gene_mapping[gene_mapping$hgnc_symbol != "", ]  # remove unmapped
+rownames(expr_top50) <- gene_mapping$hgnc_symbol[
+  match(gsub("\\.\\d+$", "", rownames(expr_top50)), gene_mapping$ensembl_gene_id)
+]
+
+
+#########################################################################
+# Z-score normalization (optional)
+expr_scaled <- t(scale(t(expr_top50)))
+
+
+# Create annotation
+annotation_col <- data.frame(
+  Group = factor(brain_meta$Scientific_name,
+                 levels = c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum",
+                            "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",
+                            "Typical"))
+)
+rownames(annotation_col) <- rownames(brain_meta)
+
+
+# Heatmap (same as before)
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top 50 Brain DEGs Across ELLSM, BMAL, and Typical Groups"
+)
+   
+
+
+###################################HEATMAP###############################
+
+
+
+# For high-resolution PNG (600 DPI)
+#png("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.png", width = 3000, height = 2400, res = 600)
+#pdf("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.pdf", width = 10, height = 8) #
+
+#
+# Plot heatmap
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top 50 Brain DEGs Across ELLSM, BMAL, and Typical Groups")
+
+# Close the device
+dev.off()
+
+
+
+
+#########################
+
+pdf("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.pdf", width = 10, height = 8)
+jpeg("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap1.png", width = 3000, height = 2400, res = 600)
+tiff("C:/Users/hp/Documents/Analysis_Evo/Gene_Exp_RELAX/Top50_Brain_DEGs_Heatmap.tiff", width = 4000, height = 3200, res = 600, compression = "lzw")
+
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         fontsize_row = 7,
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         clustering_distance_rows = "euclidean",
+         clustering_distance_cols = "euclidean",
+         clustering_method = "complete",
+         color = colorRampPalette(c("navy", "white", "firebrick3"))(100),
+         main = "Top 50 Brain DEGs Across ELLSM, BMAL, and Typical Groups")
+dev.off()
+
+
+
+```
+
+
+
+
+
+Gene Ontology &  Functional Anotation
+
+
+```{r }
+#if (!requireNamespace("clusterProfiler")) install.packages("clusterProfiler")
+#if (!requireNamespace("org.Hs.eg.db")) BiocManager::install("org.Hs.eg.db")
+library(clusterProfiler)
+library(org.Hs.eg.db)  # Replace with species-specific DB if not human
+
+sig_deg_brain_be$ENSEMBL <- rownames(sig_deg_brain_be)
+sig_deg_brain_bt$ENSEMBL <- rownames(sig_deg_brain_bt)
+sig_deg_brain_et$ENSEMBL <- rownames(sig_deg_brain_et)
+
+
+
+#Convert gene symbols to Entrez ID
+
+gene_list_be <- bitr(sig_deg_brain_be$ENSEMBL, fromType = "ENSEMBL",
+                     toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+gene_list_bt <- bitr(sig_deg_brain_bt$ENSEMBL, fromType = "ENSEMBL",
+                     toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+gene_list_et <- bitr(sig_deg_brain_et$ENSEMBL, fromType = "ENSEMBL",
+                     toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+#RUN Gene Ontology ENRICHMENT
+
+
+go_be <- enrichGO(gene = gene_list_be$ENTREZID, OrgDb = org.Hs.eg.db,
+                  ont = "BP", pAdjustMethod = "fdr", pvalueCutoff = 0.05, readable = TRUE)
+
+go_bt <- enrichGO(gene = gene_list_bt$ENTREZID, OrgDb = org.Hs.eg.db,
+                  ont = "BP", pAdjustMethod = "fdr", pvalueCutoff = 0.05, readable = TRUE)
+
+go_et <- enrichGO(gene = gene_list_et$ENTREZID, OrgDb = org.Hs.eg.db,
+                  ont = "BP", pAdjustMethod = "fdr", pvalueCutoff = 0.05, readable = TRUE)
+
+
+
+#KEGG PATHWAY
+
+enrichKEGG(gene = gene_list_be$ENTREZID, organism = "hsa", pvalueCutoff = 0.1)
+enrichKEGG(gene = gene_list_bt$ENTREZID, organism = "hsa", pvalueCutoff = 0.1)
+enrichKEGG(gene = gene_list_et$ENTREZID, organism = "hsa", pvalueCutoff = 0.1)
+
+
+
+#Visualization of the plot
+nrow(go_be@result)
+nrow(go_bt@result)
+nrow(go_et@result)
+
+
+head(go_be@result[, c("ID", "Description", "GeneRatio", "Count", "p.adjust")])
+
+
+
+library(enrichplot)
+
+dotplot(go_be, showCategory = 15) + ggtitle("GO Enrichment - BE")
+dotplot(go_bt, showCategory = 15) + ggtitle("GO Enrichment - BT")
+dotplot(go_et, showCategory = 15) + ggtitle("GO Enrichment - ET")
+
+```
+
+
+
+
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

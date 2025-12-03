@@ -1,0 +1,464 @@
+---
+title: "GO of Significant genes in BMAL and ELLSM"
+author: "Olatunde_Omotoso"
+date: "2025-08-06"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+```{r }
+library(readxl)
+
+bmal_inten <- read_csv("C:/Users/dell/Documents/RELAX_Analysis_R/gProfiler_result_GO/Bmal_high_Significant_GO.csv")
+
+bmal_relax <- read_csv("C:/Users/dell/Documents/RELAX_Analysis_R/gProfiler_result_GO/Bmal_Low_Significant_GO.csv")
+
+ellsm_inten <- read_csv("C:/Users/dell/Documents/RELAX_Analysis_R/gProfiler_result_GO/eLLSM_high_Significant_GO.csv")
+
+ellsm_relax <- read_csv("C:/Users/dell/Documents/RELAX_Analysis_R/gProfiler_result_GO/Ellsm_low_Significant_GO.csv")
+
+shared_low <- read_csv("C:/Users/dell/Documents/RELAX_Analysis_R/gProfiler_result_GO/shared_lowK_genes_BMAL_ELLSM_GO.csv")
+
+shared_high <- read_csv("C:/Users/dell/Documents/RELAX_Analysis_R/gProfiler_result_GO/shared_highK_genes_BMAL_ELLSM_GO.csv")
+
+bmal_inten
+bmal_relax
+ellsm_inten
+ellsm_relax
+shared_low
+shared_high
+
+
+```
+
+
+
+
+New GO TERMS FROM gProfiler for Intensed and Relaxed Genes for ELLSM and BMAL
+```{r}
+setwd("~/Analysis_Evo/Relax_GeneEnrichment_Plot")
+
+bmal_relax <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_Low_Bmal.csv")
+
+bmal_inten <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_High_Bmal.csv")
+ellsm_inten <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_High_Ellsm.csv")
+
+ellsm_relax <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_Low_Ellsm.csv")
+shared_low <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_shared_Low.csv")
+
+
+
+bmal_inten
+bmal_relax
+ellsm_inten
+ellsm_relax
+shared_low
+#shared_high
+
+
+```
+
+
+PLOT significant GO Terms with ggplot2
+
+```{r }
+bmal_inten
+bmal_relax
+ellsm_inten
+ellsm_relax
+shared_low
+shared_high
+
+#Plot with ggplot
+
+# Filter top GO:BP terms// REPLACE THE VARIABLE INPUT TO bp_terms
+bp_terms <- bmal_relax %>%
+  filter(source == "GO:BP", adjusted_p_value < 0.05) %>%
+  arrange(desc(negative_log10_of_adjusted_p_value)) %>%
+  slice_head(n = 10) %>%
+  mutate(term_name = factor(term_name, levels = rev(term_name)))  # reverse for y-axis
+
+# Plot GO:BP
+ggplot(bp_terms, aes(x = term_name, y = negative_log10_of_adjusted_p_value, fill = source)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  coord_flip() +
+  labs(title = "GO terms for BMAL genes under relaxed selection",
+       x = NULL, y = expression(-log[10]~"(Adj. P-val)")) +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("GO:BP" = "#000999"))  +
+    theme(
+      panel.background = element_blank(),
+      plot.background = element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(color = "black"),
+      axis.ticks = element_line(color = "black"),
+      axis.ticks.length = unit(0.2, "cm"),
+      axis.text = element_text(color = "black", size = 12),
+      axis.title = element_text(color = "black", size = 14),
+      legend.position = "top",
+      legend.text = element_text(size = 12),
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+    ) ##66c2a5
+
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/Bmal_relaxs_GO.png", width = 10, height = 7, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/Bmal_relaxs_GO.pdf", width = 10, height = 7)
+
+"#CD5C5C"
+"#008080"
+"#556B2F"
+"#DAA520"
+"#6A5ACD"
+"#D65656"
+"#B22222"
+"#CD5999"
+"#008"
+"#559999"
+"#DA8000"
+"#6A5ACD"
+```
+
+
+
+Generate Genes in BMAL & ELLSM THA HAS OPPOSING SELECTION
+
+```{r }
+
+
+
+library(ggplot2)
+library(dplyr)
+library(tidyverse)
+
+
+# Example: your filtered BMAL and ELLSM data frames with selection metrics
+bmal_data <- bmal_anage
+ellsm_data <- ellsm_anage
+
+bmal_sig <- bmal_data %>%
+  filter(FDR_Adjusted_P < 0.05)
+
+ellsm_sig <- ellsm_data %>%
+  filter(FDR_Adjusted_P < 0.05)
+
+merged_sig <- inner_join(bmal_sig, ellsm_sig, by = "Gene_Symbol", suffix = c("_BMAL", "_ELLSM"))
+
+
+
+opposing_selection <- merged_sig %>%
+  filter(
+    (K_value_BMAL > 1 & K_value_ELLSM < 1) |
+    (K_value_BMAL < 1 & K_value_ELLSM > 1)
+  )
+
+
+#writeLines(opposing_selection$Gene_Symbol, "~/RELAX_Analysis_R/Relax_Anage_matched/opposing_selection_genes.txt")
+
+
+
+```
+
+
+PLOT GO FOR GENES THAT ARE SIGNIFICANT IN THE LMM RUN
+
+```{r}
+
+#shared_bmal_LK <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/gProfiler_shared_BMAL_liver_kidney.csv")
+
+bmal_kidney <- read_csv("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/gProfiler_BMAL_kidney_25-10-7.csv")
+
+bmal_liver <- read_csv("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/gProfiler_BMAL_Liver_25-10-7.csv")
+
+ellsm_liver <- read_csv("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/gProfiler_ELLSM_Liver_25-10-6.csv")
+
+ellsm_kidney <- read_csv("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/gProfiler_ELLSM_Kidney_25-10-6.csv")
+#ellsm_brain <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/gProfiler_ELLSM_brain.csv")
+
+#shared_ELLSM_BLK <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/gProfiler_shared_ELLSM_BLK.csv")
+
+#new_shared_ELLSM_KL <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Gene_Exp_RELAX/gProfiler_ELLSM_kidney_liver.csv")
+
+Var_15 <- read_csv("C:/Users/dell/Documents/Analysis_Evo/groupVariance/gProfiler_roup_explained_15%_var_genes.csv")
+```
+
+
+
+
+PLOT THE VISUALIZATION FOR THE GO:BP FOR LMM GENES
+
+
+```{r}
+library(ggplot2)
+library(ggplotify)
+
+#shared_bmal_LK
+#bmal_kidney
+#bmal_liver
+#ellsm_liver
+#ellsm_kidney
+#ellsm_brain
+#shared_ELLSM_BLK
+
+
+# Filter top GO:BP terms// REPLACE THE VARIABLE INPUT TO bp_terms
+bp_terms <- bmal_liver %>%
+  filter(source == "GO:BP", adjusted_p_value < 0.3) %>%
+  arrange(desc(negative_log10_of_adjusted_p_value)) %>%
+  slice_head(n = 15) %>%
+  mutate(term_name = factor(term_name, levels = rev(term_name)))  # reverse for y-axis
+
+# Plot GO:BP
+ggplot(bp_terms, aes(x = term_name, y = negative_log10_of_adjusted_p_value, fill = source)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  coord_flip() +
+  labs(title = "GO:BP Enriched Pathways in BMAL Liver",
+       x = NULL, y = expression(-log[10]~"(Adj. P-val)")) +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("GO:BP" = "#000999"))  +
+    theme(
+      panel.background = element_blank(),
+      plot.background = element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(color = "black"),
+      axis.ticks = element_line(color = "black"),
+      axis.ticks.length = unit(0.2, "cm"),
+      axis.text.y = element_text(size = 14),
+      axis.text = element_text(color = "black", size = 12, face= "bold"),
+      axis.title = element_text(color = "black", size = 14),
+      legend.position = "top",
+      legend.text = element_text(size = 12),
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+    ) ##66c2a5
+
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.png", width = 10, height = 7, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.pdf", width = 10, height = 7)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/BMAL_liver_new.png", width = 10, height = 7, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/BMAL_liver_new.pdf", width = 10, height = 7)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/BMAL_liver_new.svg", width = 10, height = 7, dpi = 600, device = "svg")
+
+
+
+
+###########################################
+
+
+
+# Filter top GO:BP terms// REPLACE THE VARIABLE INPUT TO bp_terms
+bp_terms <- ellsm_liver %>%
+  filter(source == "GO:BP", adjusted_p_value < 0.3) %>%
+  arrange(desc(negative_log10_of_adjusted_p_value)) %>%
+  slice_head(n = 15) %>%
+  mutate(term_name = factor(term_name, levels = rev(term_name)))  # reverse for y-axis
+
+# Plot GO:BP
+ggplot(bp_terms, aes(x = term_name, y = negative_log10_of_adjusted_p_value, fill = source)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  coord_flip() +
+  labs(title = "GO:BP Enriched Pathways in ELLSM Liver",
+       x = NULL, y = expression(-log[10]~"(Adj. P-val)")) +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("GO:BP" = "#000999"))  +
+    theme(
+      panel.background = element_blank(),
+      plot.background = element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(color = "black"),
+      axis.ticks = element_line(color = "black"),
+      axis.ticks.length = unit(0.2, "cm"),
+      axis.text = element_text(color = "black", size = 12, face= "bold"),
+      axis.text.y = element_text(size = 14),
+      axis.title = element_text(color = "black", size = 14),
+      legend.position = "top",
+      legend.text = element_text(size = 12),
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+    ) ##66c2a5
+
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.png", width = 10, height = 7, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.pdf", width = 10, height = 7)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/ELLSM_liver_new.png", width = 10, height = 7, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/ELLSM_liver_new.pdf", width = 10, height = 7)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/new_plot/ELLSM_liver_new.svg", width = 10, height = 7, dpi = 600, device = "svg")
+
+
+
+
+
+"#000999"
+"#EF3337"
+```
+
+
+Change Bars to Dot 
+
+```{r}
+
+# Plot GO:BP with points instead of bars
+ggplot(bp_terms, aes(x = term_name, 
+                     y = negative_log10_of_adjusted_p_value, 
+                     color = source, size = negative_log10_of_adjusted_p_value)) +
+  geom_point(shape = 21, fill = "firebrick") +
+  coord_flip() +
+  labs(title = "GO:BP Enriched Pathways in ELLSM Kidney",
+       x = NULL, y = expression(-log[10]~"(Adj. P-val)")) +
+  theme_minimal(base_size = 14) +
+  scale_color_manual(values = c("GO:BP" = "firebrick")) +
+  theme(
+    panel.background = element_blank(),
+    plot.background = element_blank(),
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.line = element_line(color = "black"),
+    axis.ticks = element_line(color = "black"),
+    axis.ticks.length = unit(0.2, "cm"),
+    axis.text = element_text(color = "black", size = 12, face = "bold"),
+    axis.text.y = element_text(size = 14, face = "bold"),
+    axis.title = element_text(color = "black", size = 14),
+    legend.position = "top",
+    legend.text = element_text(size = 12),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+  )
+
+```
+
+
+
+
+
+```{r}
+library(readxl)
+library(tidyr)
+library(dplyr)
+library(readr)
+
+
+bmal_intens <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_High_Bmal.csv")
+
+bmal_relax <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_Low_Bmal.csv")
+
+ellsm_inten <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_High_Ellsm.csv")
+
+ellsm_relax <- read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_Low_Ellsm.csv")
+sharedv <-  read_csv("C:/Users/dell/Documents/Analysis_Evo/Relax_GeneEnrichment_Plot/gProfiler_shared_Low.csv")
+
+
+library(ggplot2)
+library(ggplotify)
+
+#shared_bmal_LK
+#bmal_kidney
+#bmal_liver
+#ellsm_liver
+#ellsm_kidney
+#ellsm_brain
+#shared_ELLSM_BLK
+
+
+# Filter top GO:BP terms// REPLACE THE VARIABLE INPUT TO bp_terms
+bp_terms <- bmal_kidney %>%
+  filter(source == "GO:BP", adjusted_p_value < 0.3) %>%
+  arrange(desc(negative_log10_of_adjusted_p_value)) %>%
+  slice_head(n = 15) %>%
+  mutate(term_name = factor(term_name, levels = rev(term_name)))  # reverse for y-axis
+
+# Plot GO:BP
+ggplot(bp_terms, aes(x = term_name, y = negative_log10_of_adjusted_p_value, fill = source)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  coord_flip() +
+  labs(title = "GO:BP Enriched Pathways in BMAL Kidney",
+       x = NULL, y = expression(-log[10]~"(Adj. P-val)")) +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("GO:BP" = "firebrick"))  +
+    theme(
+      panel.background = element_blank(),
+      plot.background = element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(color = "black"),
+      axis.ticks = element_line(color = "black"),
+      axis.ticks.length = unit(0.2, "cm"),
+      axis.text.y = element_text(size = 14),
+      axis.text = element_text(color = "black", size = 12, face= "bold"),
+      axis.title = element_text(color = "black", size = 14),
+#      legend.position = "top",
+      legend.text = element_text(size = 12),
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+    ) ##66c2a5
+
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.png", width = 10, height = 7, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.pdf", width = 10, height = 7)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/BMAL_kidney_new.png", width = 10, height = 7, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/BMAL_kidney_new.pdf", width = 10, height = 7)
+
+
+
+###########################################
+
+```
+
+
+
+
+
+
+```{r }
+
+# Filter top GO:BP terms// REPLACE THE VARIABLE INPUT TO bp_terms
+bp_terms <- ellsm_kidney %>%
+  filter(source == "GO:BP", adjusted_p_value < 0.3) %>%
+  arrange(desc(negative_log10_of_adjusted_p_value)) %>%
+  slice_head(n = 15) %>%
+  mutate(term_name = factor(term_name, levels = rev(term_name)))  # reverse for y-axis
+
+# Plot GO:BP
+ggplot(bp_terms, aes(x = term_name, y = negative_log10_of_adjusted_p_value, fill = source)) +
+  geom_bar(stat = "identity", width = 0.5) +
+  coord_flip() +
+  labs(title = "GO:BP Enriched Pathways in ELLSM Liver",
+       x = NULL, y = expression(-log[10]~"(Adj. P-val)")) +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("GO:BP" = "#000999"))  +
+    theme(
+      panel.background = element_blank(),
+      plot.background = element_blank(),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_blank(),
+      axis.line = element_line(color = "black"),
+      axis.ticks = element_line(color = "black"),
+      axis.ticks.length = unit(0.2, "cm"),
+      axis.text = element_text(color = "black", size = 12, face= "bold"),
+      axis.text.y = element_text(size = 14),
+      axis.title = element_text(color = "black", size = 14),
+      legend.position = "top",
+      legend.text = element_text(size = 12),
+      plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+    ) ##66c2a5
+
+
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.png", width = 10, height = 7, dpi = 600)
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/var_15_genes.pdf", width = 10, height = 7)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/ellsm_liver_new.png", width = 10, height = 7, dpi = 600)
+ggsave("C:/Users/dell/Documents/Analysis_Evo/LMM_Reruns/ellsm_liver_new.pdf", width = 10, height = 7)
+
+
+
+
+
+"#000999"
+"#EF3337"
+```
+
+
+
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

@@ -1,0 +1,772 @@
+---
+title: "Life History traits of Mammals and K-value correlations"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+ #Load data
+
+bmal_k  <- read.csv("~/Analysis_Evo/LHT_K_cor/Bmal_relax_k_species_only.csv", header = TRUE)
+ellsm_k <- read.csv("~/Analysis_Evo/LHT_K_cor/Ellsm_relax_k_species_only.csv", header = TRUE)
+
+# Load the package
+library(readxl)
+
+# Read the Excel file (first sheet by default)
+#t <- read_excel("Mammal_evo_longevity.xlsx")
+ellsm_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/Ellsm_LHT.xlsx")
+bmal_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/Bmal_LHT.xlsx")
+combine_bmal_ellsm_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/combine_BmEllsm_LHT.xlsx")
+
+print(combine_bmal_ellsm_lht)
+
+
+```
+
+
+THIS RUNS THE CORRELATION FOR ELLSM
+```{r }
+
+#bmal_k  <- read.csv("~/Analysis_Evo/LHT_K_cor/Bmal_relax_k_species_only.csv", header = TRUE)
+ellsm_k <- read.csv("~/Analysis_Evo/LHT_K_cor/Ellsm_relax_k_species_only.csv", header = TRUE)
+
+# Load the package
+library(readxl)
+
+#t <- read_excel("Mammal_evo_longevity.xlsx")
+ellsm_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/Ellsm_LHT.xlsx")
+
+library(dplyr)
+library(readr)
+
+# Read your K-values
+#k_data <- read_csv("relax_k_species_only.csv")  # Replace with your actual cleaned CSV file
+
+
+# Optional: average K-values per species if you have multiple entries per species
+#k_avg <- bmal_k %>%
+ # group_by(Species) %>%
+  #summarise(K = mean(`K.value`, na.rm = TRUE))
+
+
+# Optional: average K-values per species if you have multiple entries per species
+k_avg <- ellsm_k %>%
+  group_by(Species) %>%
+  summarise(K = mean(`K.value`, na.rm = TRUE))
+
+
+# Merge by species name
+merged_data_ellsm <- inner_join(k_avg, ellsm_lht, by = "Species")
+
+print(merged_data_ellsm) #（#$Species)
+
+
+```
+
+
+CORRELATION ANALYSIS for ELLSM
+```{r }
+
+# Correlation tests
+cor.test(merged_data_ellsm$K, merged_data_ellsm$longevity, method = "spearman")
+cor.test(merged_data_ellsm$K, merged_data_ellsm$body_mass, method = "spearman")
+
+
+model <- lm(K ~ log10(longevity), data = merged_data_ellsm)
+summary(model)
+
+model_ellsm <- lm(K ~ log10(longevity), data = merged_data_ellsm)
+summary(model_ellsm)
+
+
+``` 
+THE SELECTION INTENSITY EXPLAINS LONGEVITY IN ELLSM BETTER THAN BODYMASS, SO i PLOT THE K_vs_LONGEVITY BELOW
+
+```{r }
+#NATURE COLOR PALLETE
+#install.packages("ggsci")
+library("ggsci")
+library("ggplot2")
+library("gridExtra")
+
+
+
+library("scales")
+show_col(pal_npg("nrc")(10))
+
+show_col(pal_npg("nrc", alpha = 0.6)(10))
+
+#"#4DBBD5FF"    "#00A087FF"  "#E64B35FF" #D55E00
+##############################################################
+
+#install.packages("ggpubr")
+library(ggpubr)  # if not installed, install it with install.packages("ggpubr")
+library(ggplot2)
+
+
+
+
+ggplot(merged_data_ellsm, aes(x = log10(longevity), y = K)) +
+  geom_point(size = 3, color = "#3C5488FF") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  stat_cor(method = "spearman", label.x = 0.5, label.y = max(merged_data_ellsm$K) * 0.95, 
+           aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~"))) +
+  labs(x = "log10(Longevity)", y = "K-value (RELAX)",
+       title = "Correlation between K-value and Longevity") +
+  theme_classic(base_size = 14)
+
+ggsave("ELLSM_Kvalue_Lifespan.png", width = 8, height = 6, dpi = 600)
+
+ggplot(merged_data_ellsm, aes(x = log10(body_mass), y = K)) +
+  geom_point(size = 3, color = "#009E73FF") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  stat_cor(method = "spearman", label.x = 1.5, label.y = max(merged_data_ellsm$K) * 0.95, 
+           aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~"))) +
+  labs(x = "log10(Body mass)", y = "K-value (RELAX)",
+       title = "Correlation between K-value and Body mass") +
+  theme_classic(base_size = 14)
+
+
+ggsave("ELLSM_Kvalue_BodyMass.png", width = 8, height = 6, dpi = 600)
+
+#"#009E73"
+
+
+
+
+
+
+
+
+
+ggsave("ELLSM_Kvalue_Lifespan.jpeg", width = 8, height = 6, dpi = 600)
+
+ggsave("ELLSM_Kvalue_Lifespan.png", width = 8, height = 6, dpi = 600)
+
+
+
+
+```
+
+
+
+
+```{r }
+library(ggplot2)
+
+# Lifespan vs K
+ggplot(merged_data, aes(x = longevity, y = K)) +
+  geom_point(size = 3, color = "#1f77b4") +
+  geom_smooth(method = "lm", se = TRUE, color = "black", linetype = "dashed") +
+  labs(x = "Maximum Lifespan (years)", y = "K-value (selection relaxation)", 
+       title = "Correlation between K-value and Lifespan") +
+  theme_minimal(base_size = 14)
+
+ggsave("ELLSM_Kvalue_Lifespan.jpeg", width = 8, height = 6)
+
+ggsave("ELLSM_Kvalue_Lifespan.png", width = 8, height = 6, dpi = 600)
+
+
+# Lifespan vs K
+ggplot(merged_data, aes(x = log10(body_mass), y = K)) +
+  geom_point(size = 3, color = "#1f77b4") +
+  geom_smooth(method = "lm", se = TRUE, color = "black", linetype = "dashed") +
+  labs(
+    x = expression(log[10]*"(Body Mass)"),
+    y = "K-value (selection relaxation)",
+    title = "Correlation between K-value and Body Mass"
+  ) +
+  theme_minimal(base_size = 14)
+
+
+
+ggsave("ELLSM_Kvalue_BodyMass.jpeg", width = 8, height = 6)
+
+ggsave("ELLSM_Kvalue_BodyMass.png", width = 8, height = 6, dpi = 600)
+
+
+
+# Log scale versions if needed
+ggplot(merged_data, aes(x = log10(body_mass), y = log10(K))) +
+  geom_point(size = 3, color = "#ff7f0e") +
+  geom_smooth(method = "lm", se = TRUE, color = "black") +
+  labs(x = "log10(Body Mass)", y = "log10(K-value)", 
+       title = "Body Mass vs Selection Relaxation") +
+  theme_minimal(base_size = 14)
+
+
+
+
+```
+
+
+
+
+THIS RUNS THE CORRELATION FOR K and BMAL
+```{r }
+
+#Load data
+
+bmal_k  <- read.csv("~/Analysis_Evo/LHT_K_cor/Bmal_relax_k_species_only.csv", header = TRUE)
+#ellsm_k <- read.csv("~/Analysis_Evo/LHT_K_cor/Ellsm_relax_k_species_only.csv", header = TRUE)
+
+# Load the package
+library(readxl)
+
+# Read the Excel file (first sheet by default)
+#t <- read_excel("Mammal_evo_longevity.xlsx")
+#ellsm_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/Ellsm_LHT.xlsx")
+bmal_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/Bmal_LHT.xlsx")
+#combine_bmal_ellsm_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/combine_BmEllsm_LHT.xlsx")
+
+#print(combine_bmal_ellsm_lht)
+
+# Optional: average K-values per species if you have multiple entries per species
+k_avg <- bmal_k %>%
+  group_by(Species) %>%
+  summarise(K = mean(`K.value`, na.rm = TRUE))
+
+
+# Merge by species name
+merged_data_bmal <- inner_join(k_avg, bmal_lht, by = "Species")
+
+print(k_avg) #（#$Species)
+
+```
+
+
+CORRELATION ANALYSIS FOR BMAL
+```{r }
+
+# Correlation tests
+cor.test(merged_data_bmal$K, merged_data_bmal$longevity, method = "spearman")
+cor.test(merged_data_bmal$K, merged_data_bmal$body_mass, method = "spearman")
+
+model_bmal <- lm(K ~ log10(longevity), data = merged_data_bmal)
+summary(model_bmal)
+
+model_bmal <- lm(K ~ log10(body_mass), data = merged_data_bmal)
+summary(model_bmal)
+
+
+```
+BOTH LONGEVITY AND BODYMASS SIGNIFICANTLY CORRELATE WITH K.VALUE. HOWEVER, SINCE BODY MASS AND LIFESPAN POSITIVELY CORRELATE ITSELF, I PERFORM THE PARTIAL CORRELATION TO CONTROL FOR BODY MASS WHILE PERFORMING K vs LIFESPAN CORRELATION
+
+```{r }
+
+#install.packages("ppcor")  # Run this only once
+library(ppcor)
+
+#controlling for bodymass
+
+pal_lsp <- pcor.test(merged_data_bmal$K,
+          merged_data_bmal$longevity,
+          merged_data_bmal$body_mass,
+          method = "spearman")
+#controlling for longevity
+
+pal_bms <- pcor.test(merged_data_bmal$K,
+          merged_data_bmal$body_mass,
+          merged_data_bmal$longevity,
+          method = "spearman")
+print(pal_lsp)
+print(pal_bms)
+
+
+#RESULT
+#While both longevity and body mass individually showed significant positive correlations with selection intensity (K) in BMAL genes, partial correlation analyses revealed that neither trait remained a significant predictor when controlling for the other (ρ = 0.19, p = 0.39 for longevity; ρ = 0.07, p = 0.76 for body mass), suggesting their effects on K are not independent.
+
+```
+residual plot to show the effect of K vs longevity while controlling for body_mass
+
+
+```{r }
+
+# 1. Regress K on body_mass to remove its effect
+resid_K_bmass <- residuals(lm(K ~ log10(body_mass), data = merged_data_bmal))
+
+# 2. Regress longevity on body_mass to remove its effect
+resid_longevity_bmass <- residuals(lm(log10(longevity) ~ log10(body_mass), data = merged_data_bmal))
+
+# 3. Plot the residuals
+library(ggplot2)
+
+ggplot(data.frame(resid_K_bmass, resid_longevity_bmass), aes(x = resid_longevity_bmass, y = resid_K_bmass)) +
+  geom_point(size = 3, color = "#3C5488FF") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  labs(x = "Residual Longevity (controlling for Body Mass)",
+       y = "Residual K (controlling for Body Mass)",
+       title = "Partial Relationship: K ~ Longevity | Body Mass") +
+  theme_classic(base_size = 14)
+
+
+
+```
+
+
+
+```{r }
+
+
+library(ggplot2)
+library(ggpubr)
+
+kl <- ggplot(merged_data_bmal, aes(x = log10(longevity), y = K)) +
+  geom_point(size = 3, color = "#00A087FF") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  stat_cor(method = "spearman", label.x = 1, label.y = max(merged_data_bmal$K) * 0.95,
+           aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~"))) +
+  labs(x = "log10(Longevity)", y = "K-value (RELAX)",
+       title = "BMAL: K-value vs. Longevity") +
+  theme_classic(base_size = 14)
+
+
+#K and Body_Mass
+
+kb <- ggplot(merged_data_bmal, aes(x = log10(body_mass), y = K)) +
+  geom_point(size = 3, color = "#4DBBD5FF") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  stat_cor(method = "spearman", label.x = 1, label.y = max(merged_data_bmal$K) * 0.95,
+           aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~"))) +
+  labs(x = "log10(Body Mass)", y = "K-value (RELAX)",
+       title = "BMAL: K-value vs. Body Mass") +
+  theme_classic(base_size = 14)
+
+
+ggarrange(
+  kl, kb,
+  ncol = 2, labels = c("", "")
+)
+
+
+
+ggsave("Bmal_K_vs_BM_and_Lifespan.png", width = 8, height = 6, dpi = 600)
+
+#3C5488FF
+```
+
+
+Combine BMAL and ELLSM K-values, average per species
+Assumes both bmal_k and ellsm_k have columns: Species, K.value
+
+```{r }
+
+library(dplyr)
+library(readxl)
+library(ggplot2)
+
+combine_lht <- read_excel("~/Analysis_Evo/LHT_K_cor/combine_BmEllsm_LHT.xlsx")
+
+
+print(combine_lht)
+# Ensure consistent column type
+#bmal_k$SourceFile <- as.character(bmal_k$SourceFile)
+#ellsm_k$SourceFile <- as.character(ellsm_k$SourceFile)
+
+# Now combine
+#combined_k <- bind_rows(bmal_k, ellsm_k)
+
+
+# Combine both BMAL and ELLSM K-values
+#combined_k <- bind_rows(bmal_k, ellsm_k)
+
+# Average K-values per species
+#k_avg <- combined_k %>%
+#  group_by(Species) %>%
+ # summarise(K = mean(`K.value`, na.rm = TRUE), .groups = "drop")
+
+
+
+
+#merged_data <- inner_join(k_avg, combine_lht, by = "Species")
+
+#log-transform
+merged_data_combine <- combine_lht %>%
+  mutate(
+    log_mass = log10(body_mass),
+    log_lifespan = log10(longevity)
+  )
+
+
+```
+
+
+CORRELATION OF COMBINED DATA
+
+SO FOR SPEARMAN RANK CORRELATION TEST, IT DOES NOT MATTER WHETHER YOU LOG TRANFORMED THE BODYMASS AND LONGEVITY, YOU WILL GET SIMILAR RESULT
+SPEARMAN, IN CONTRAST TO PEARSON CORRELATION IS USED TO DETERMINE CORRELATION OF A NON-NORMALLY DISTRIBUTED DATA. E.g., MLS and BODY_MASS
+
+```{r }
+# Correlation tests
+cor.test(merged_data_combine$K.value, merged_data_combine$longevity, method = "spearman")
+cor.test(merged_data_combine$K.value, merged_data_combine$body_mass, method = "spearman")
+
+#Linear Regression Model
+
+model_combine <- lm(K.value ~ log10(longevity), data = merged_data_combine)
+summary(model_combine)
+
+model_combine <- lm(K.value ~ log10(body_mass), data = merged_data_combine)
+summary(model_combine)
+
+
+
+```
+
+
+
+
+
+PLOT FOR THE COMBINED DATA: MAMMALIAN-WIDE
+
+```{r }
+library(ggpubr)
+
+p1 <- ggplot(merged_data_combine, aes(x = log10(longevity), y = K.value)) +
+  geom_point(size = 3, color = "#3C5488FF") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  stat_cor(method = "spearman", aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+           label.x = 1, label.y = max(merged_data_combine$K.value) * 0.95) +
+  labs(x = "log10(Longevity)", y = "K-value (RELAX)",
+       title = "K vs. Longevity (All Mammals)") +
+  theme_classic(base_size = 14)
+
+p2 <- ggplot(merged_data_combine, aes(x = log10(body_mass), y = K.value)) +
+  geom_point(size = 3, color = "#D55E00") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  stat_cor(method = "spearman", aes(label = paste(..r.label.., ..p.label.., sep = "~`,`~")),
+           label.x = 1, label.y = max(merged_data_combine$K.value) * 0.95) +
+  labs(x = "log10(Body Mass)", y = "K-value (RELAX)",
+       title = "K vs. Body Mass (All Mammals)") +
+  theme_classic(base_size = 14)
+
+# Combine plots
+ggarrange(p1, p2, ncol = 2, labels = c("", ""))
+
+ggsave("CombinedSpc_K_vs_BM_and_Lifespan.png", width = 8, height = 6, dpi = 600)
+
+```
+
+
+
+
+
+
+```{r }
+
+#stratified regression
+
+# Correlation tests
+#cor.test(merged_data$K.value, merged_data$log_lifespan, method = "spearman")
+#cor.test(merged_data$K.value, merged_data$log_mass, method = "spearman")
+
+
+
+
+library(ggplot2)
+library(ggpubr)
+
+
+
+
+# Compute max Y for reference
+max_y <- max(merged_data$K.value, na.rm = TRUE)
+
+ggplot(merged_data, aes(x = log10(longevity), y = K.value, color = group)) +
+  geom_point(size = 3, alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE) +
+  stat_cor(data = subset(merged_data, group == "bmal"),
+           method = "spearman", aes(color = group),
+           label.x = 0.5, label.y = max_y * 0.95, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data, group == "ellsm"),
+           method = "spearman", aes(color = group),
+           label.x = 0.5, label.y = max_y * 0.87, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data, group == "typical"),
+           method = "spearman", aes(color = group),
+           label.x = 0.5, label.y = max_y * 0.79, size = 4, show.legend = FALSE) +
+  scale_color_manual(values = c("bmal" = "#3C5488FF",
+                                "ellsm" = "#D55E00",
+                                "typical" = "#4DBBD5FF")) +
+  labs(x = "log10(MLS)", y = "K-value (RELAX)", color = "Group",
+       title = "Stratified Correlation: K-value vs. Longevity") +
+  theme_classic(base_size = 14)
+
+
+
+ggsave("Stratified_K_vs_Lifespan.png", width = 8, height = 6, dpi = 600)
+
+
+#model_mass <- lm(K.value ~ log_mass * group, data = merged_data)
+#summary(model_mass)
+
+
+
+#model_mass <- lm(K.value ~ log_lifespan * group, data = merged_data)
+#summary(model_mass)
+
+
+```
+
+
+
+STRATIFIED REGRESSION OF K.VALUE AND BODY_MASS
+
+```{r }
+
+# Compute max Y for label placement
+max_y <- max(merged_data$K.value, na.rm = TRUE)
+
+ggplot(merged_data, aes(x = log10(body_mass), y = K.value, color = group)) +
+  geom_point(size = 3, alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE) +
+  stat_cor(data = subset(merged_data, group == "bmal"),
+           method = "spearman", aes(color = group),
+           label.x = 1.5, label.y = max_y * 0.95, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data, group == "ellsm"),
+           method = "spearman", aes(color = group),
+           label.x = 1.5, label.y = max_y * 0.87, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data, group == "typical"),
+           method = "spearman", aes(color = group),
+           label.x = 1.5, label.y = max_y * 0.79, size = 4, show.legend = FALSE) +
+  scale_color_manual(values = c("bmal" = "#3C5488FF",
+                                "ellsm" = "#D55E00",
+                                "typical" = "#4DBBD5FF")) +
+  labs(x = "log10(Body Mass)", y = "K-value (RELAX)", color = "Group",
+       title = "Stratified Correlation: K-value vs. Body Mass") +
+  theme_classic(base_size = 14)
+
+ggsave("Stratified_K_vs_Body_mass.png", width = 8, height = 6, dpi = 600)
+
+
+```
+
+
+is lifespan or body_mass a prediction of K.value? To answer this, I fit linear regression model (ordinary least squares (OLS) regression model) and also run the Spearman rank correlation
+
+```{r }
+
+#Linear regression
+model_lifespan <- lm(K.value ~ log_lifespan * group, data = merged_data_combine)
+summary(model_lifespan)
+#stratified regression
+
+model_mass <- lm(K.value ~ log_mass * group, data = merged_data_combine)
+summary(model_mass)
+
+
+library(dplyr)
+
+sp_cor_combine <- merged_data_combine %>%
+  group_by(group) %>%
+  summarise(
+    rho = cor(K.value, longevity, method = "spearman"),
+    p = cor.test(K.value, longevity, method = "spearman")$p.value,
+    n = n()
+  )
+
+sp_cor_combine_bm <- merged_data_combine %>%
+  group_by(group) %>%
+  summarise(
+    rho = cor(K.value, body_mass, method = "spearman"),
+    p = cor.test(K.value, body_mass, method = "spearman")$p.value,
+    n = n()
+  )
+
+
+print(sp_cor_combine)
+print(sp_cor_combine_bm)
+
+
+```
+
+
+
+
+
+```{r }
+
+library(ggplot2)
+library(ggpubr)
+
+library(dplyr)
+
+cor_labels <- merged_data_combine %>%
+  group_by(group) %>%
+  summarise(
+    rho = cor(K.value, longevity, method = "spearman"),
+    p = cor.test(K.value, longevity, method = "spearman")$p.value
+  ) %>%
+  mutate(
+    label = paste0("rho = ", round(rho, 2), "\np = ", signif(p, 2))
+  )
+
+#2.
+
+
+library(ggplot2)
+
+# Join label to original data
+plot_data <- merged_data_combine %>%
+  left_join(cor_labels, by = "group")
+#3.
+
+ggplot(plot_data, aes(x = log10(longevity), y = K.value)) +
+  geom_point(size = 3, alpha = 0.8, color = "#D55E00") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  geom_text(
+    data = cor_labels,
+    aes(x = 1.5, y = max(merged_data_combine$K.value, na.rm = TRUE) * 0.95, label = label),
+    inherit.aes = FALSE,
+    size = 4
+  ) +
+  facet_wrap(~ group, scales = "free") +
+  labs(
+    title = "K-value vs. log10(Longevity) by Group",
+    x = "log10(Longevity)",
+    y = "K-value (RELAX)"
+  ) +
+  theme_classic(base_size = 14)
+
+
+
+
+
+```
+
+
+
+```{r }
+
+ggplot(merged_data_combine, aes(x = log_lifespan, y = K.value, color = group)) +
+  geom_point(size = 3, alpha = 0.7) +
+  geom_smooth(method = "lm", se = FALSE) +
+  scale_color_manual(values = c("bmal" = "#1f77b4", "ellsm" = "#ff7f0e", "typical" = "#2ca02c")) +
+  labs(x = "log10(MLS)", y = "K-value", color = "Group") +
+  theme_classic(base_size = 14)
+
+ggsave("RELAX_Kvalue_Lifespan_Grouped.pdf", width = 8, height = 6)
+
+ggsave("RELAX_Kvalue_Lifespan_Grouped.png", plot = p5, width = 8, height = 6, dpi = 600)
+```
+
+
+```{r }
+
+#p5 <- ggplot(merged_data, aes(x = log_lifespan, y = K.value, color = group)) +
+#  geom_point(size = 3, alpha = 0.8) +
+#  geom_smooth(method = "lm", se = FALSE, linewidth = 0.8) +
+#  scale_color_manual(values = c("bmal" = "#1f77b4", "ellsm" = "#ff7f0e", "typical" = "#2ca02c")) +
+#  labs(
+#    x = expression(log[10]~"Maximum lifespan (years)"),
+ #   y = expression("K-value (Relaxation Parameter)"),
+  #  color = "Group"
+ # ) +
+ # theme_classic(base_size = 16, base_family = "Arial") +
+ # theme(
+    legend.position = "top",
+    legend.title = element_text(face = "bold"),
+    axis.title = element_text(face = "bold"),
+    axis.text = element_text(color = "black")
+  )
+
+ggsave("RELAX_Kvalue_Lifespan_Grouped.jpeg", plot = p5, width = 8, height = 6)
+
+ggsave("RELAX_Kvalue_Lifespan_Grouped.png", plot = p5, width = 8, height = 6, dpi = 600)
+
+
+```
+
+
+```{r }
+
+```
+
+IMPROVE THE PLOT
+
+Run Regression Per Group
+This fits the linear model separately for each group and extracts R² and p-values.
+
+
+```{r }
+
+library(ggplot2)
+#install.packages("ggpmisc")
+library(ggpmisc)
+
+
+library(dplyr)
+library(purrr)
+library(broom)  # for tidy model outputs
+
+# Compute max Y for reference
+max_y <- max(merged_data_combine$K.value, na.rm = TRUE)
+
+ggplot(merged_data_combine, aes(x = log10(longevity), y = K.value, color = group)) +
+  geom_point(size = 3, alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE) +
+  stat_cor(data = subset(merged_data_combine, group == "bmal"),
+           method = "spearman", aes(color = group),
+           label.x = 0.5, label.y = max_y * 0.95, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data_combine, group == "ellsm"),
+           method = "spearman", aes(color = group),
+           label.x = 0.5, label.y = max_y * 0.87, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data_combine, group == "typical"),
+           method = "spearman", aes(color = group),
+           label.x = 0.5, label.y = max_y * 0.79, size = 4, show.legend = FALSE) +
+  scale_color_manual(values = c("bmal" = "#3C5488FF",
+                                "ellsm" = "#D55E00",
+                                "typical" = "#4DBBD5FF")) +
+  labs(x = "log10(MLS)", y = "K.value (RELAX)", color = "Group",
+       title = "Stratified Correlation: Selection intensity (K) vs Longevity") +
+  theme_classic(base_size = 14)
+
+
+#ggsave("RELAX_Kvalue_Lifespan_Grouped.jpeg", plot = p5, width = 8, height = 6)
+
+ggsave("Stratified_Kvalue_Lifespan_combined.png", width = 8, height = 6, dpi = 600)
+
+
+
+#Body_mass
+
+
+# Compute max Y for reference
+max_y <- max(merged_data_combine$K.value, na.rm = TRUE)
+
+ggplot(merged_data_combine, aes(x = log_mass, y = K.value, color = group)) +
+  geom_point(size = 3, alpha = 0.8) +
+  geom_smooth(method = "lm", se = FALSE) +
+  stat_cor(data = subset(merged_data_combine, group == "bmal"),
+           method = "spearman", aes(color = group),
+           label.x = 1.5, label.y = max_y * 0.95, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data_combine, group == "ellsm"),
+           method = "spearman", aes(color = group),
+           label.x = 1.5, label.y = max_y * 0.87, size = 4, show.legend = FALSE) +
+  stat_cor(data = subset(merged_data_combine, group == "typical"),
+           method = "spearman", aes(color = group),
+           label.x = 1.5, label.y = max_y * 0.79, size = 4, show.legend = FALSE) +
+  scale_color_manual(values = c("bmal" = "#3C5488FF",
+                                "ellsm" = "#D55E00",
+                                "typical" = "#4DBBD5FF")) +
+  labs(x = "log10(Body_mass)", y = "K-value (RELAX)", color = "Group",
+       title = "Stratified Correlation: Selection intensity (K) vs Body_mass") +
+  theme_classic(base_size = 14)
+
+ggsave("Stratified_Kvalue_Bodymass_combined.png", width = 8, height = 6, dpi = 600)
+
+
+```
+
+
+
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.

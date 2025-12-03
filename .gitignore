@@ -1,0 +1,40 @@
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# Data files
+*.csv
+*.tsv
+*.txt
+*.xlsx
+*.xls
+*.rda
+*.rds
+*.Rdata
+
+# Large data directories
+data/
+
+# Results
+results/
+output/
+plots/
+
+# Temporary
+.DS_Store
+*.log
+*.aux
+*.toc
+*.out
+
+# Generated files
+*.pdf
+*.html
+*.docx
+*.pptx
+
+# Environment
+.Renviron
+.env

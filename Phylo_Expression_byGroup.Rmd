@@ -1,0 +1,291 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+
+```{r}
+#library(WGCNA)
+library(ape)
+#BiocManager::install("rotl")
+library(phylolm)
+library(rotl)
+
+
+
+dt <- load("C:/Users/dell/Downloads/Expression_Matrix.RData")
+dt 
+str(metainfo)
+head(rawdata)
+table(metainfo$Scientific_name)
+head(bc_rpkm_tmm_log2_data)
+
+
+###################
+
+
+
+# ===============================
+# Parameters
+# ===============================
+
+
+# your species of interest
+target_species <- c(
+  "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",# BMAL
+  "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii", "Rhinolophus_ferrumequinum", # ELLSM
+   "Mus_musculus", "Canis_lupus", "Capra_hircus", "Bos_taurus"              # REF
+)
+
+# 1. Filter metainfo to only those species
+meta_subset <- metainfo[metainfo$Scientific_name %in% target_species, ]
+
+# 2. Get matching sample names from the metadata
+samples_keep <- apply(meta_subset[, c("Scientific_name", "Organ", "Sample")], 1, paste, collapse = ".")
+
+# BUT: in bc_rpkm_tmm_log2_data the colnames look like: "Species.Organ.Sample"
+# so we can instead match by grepl
+cols_keep <- grep(paste(target_species, collapse="|"), colnames(bc_rpkm_tmm_log2_data), value = TRUE)
+
+# 3. Subset the expression matrix
+expr_subset <- bc_rpkm_tmm_log2_data[, cols_keep]
+
+# 4. Keep only matching rows of metainfo (to keep consistency)
+meta_subset <- meta_subset[paste(meta_subset$Scientific_name, meta_subset$Organ, meta_subset$Sample, sep=".") %in% cols_keep, ]
+
+# Check results
+dim(expr_subset)
+head(colnames(expr_subset))
+head(meta_subset)
+
+
+```
+
+```{r}
+
+# Install and load necessary packages
+#if (!require(rotl)) install.packages("rotl")
+#if (!require(phytools)) install.packages("phytools")
+library(rotl)
+library(ape)
+library(phytools)
+
+
+
+# Install and load necessary packages
+#if (!require(ape)) install.packages("ape")
+#if (!require(phytools)) install.packages("phytools")
+library(ape)
+library(phytools)
+
+phy <- read.tree("C:/Users/dell/Documents/Analysis_Evo/phylo_list.nwk")
+
+plot(phy, cex = 0.8)
+# Your tree
+print(phy)
+
+# Read the tree
+#phy <- read.tree(text = newick_string)
+
+# Plot to visualize
+plot(phy, cex = 0.8)
+# If the text is too small, try:
+plot(phy, cex = 0.6)
+# Or use a fan plot
+plot(phy, type = "fan", cex = 0.6)
+
+
+
+```
+
+
+
+```{r}
+library(rotl)
+# Check the tip labels
+phy$tip.label
+
+# Your target species
+target_species <- c(
+  "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis",
+  "Cryptomys_damarensis", "Rhinolophus_ferrumequinum", "Heterocephalus_glaber", "Myotis_brandtii",
+  "Mus_musculus", "Canis_lupus", "Capra_hircus", "Bos_taurus"
+)
+
+# Check for mismatches
+setdiff(phy$tip.label, target_species)
+setdiff(target_species, phy$tip.label)
+
+# The tree includes Rhinolophus_ferrumequinum which isn't in your target_species
+# Let's remove it and keep only your target species
+species_to_keep <- phy$tip.label[phy$tip.label %in% target_species]
+phy <- keep.tip(phy, species_to_keep)
+
+# Check again
+setdiff(phy$tip.label, target_species)
+setdiff(target_species, phy$tip.label)
+
+# If there are still mismatches, you might need to rename some tips
+# For example, if the tree has "Capra_hircus" but your data has "Capra_hircus"
+# (Note the extra 's'), you would do:
+# phy$tip.label[phy$tip.label == "Capra_hircus"] <- "Capra_hircus"
+
+# Verify the final tree
+plot(phy, cex = 0.8)
+title("Pruned Phylogenetic Tree")
+
+
+
+```
+
+```{r}
+
+```
+
+
+```{r}
+# Add a new 'Group' column based on your defined species lists
+BMAL_species <- c("Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis")
+ELLSM_species <- c("Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii")
+REF_species <- c("Mus_musculus", "Canis_lupus", "Capra_hircus", "Bos_taurus") # Note: fixed typo 'Capra_hircus' , "Bos_taurus"
+
+meta_subset$Group <- NA
+meta_subset$Group[meta_subset$Scientific_name %in% BMAL_species] <- "BMAL"
+meta_subset$Group[meta_subset$Scientific_name %in% ELLSM_species] <- "ELLSM"
+meta_subset$Group[meta_subset$Scientific_name %in% REF_species] <- "REF"
+
+# Check the assignment
+table(meta_subset$Scientific_name, meta_subset$Group)
+
+```
+
+
+
+Run Differential Expression for BMAL vs REF starting with the Liver. We'll create a function to avoid repeating code.
+
+```{r}
+# Function to run phylogenetic DE for a specific contrast in a specific tissue
+run_phylo_DE <- function(meta_data, expr_data, tissue, group1, group2, phylogeny) {
+  
+  # 1. Filter metadata for the chosen tissue and two groups
+  meta_filtered <- meta_data[meta_data$Organ == tissue & meta_data$Group %in% c(group1, group2), ]
+  meta_filtered$Group <- factor(meta_filtered$Group, levels = c(group1, group2)) # Set group1 as reference
+  
+  # 2. Subset expression matrix to the exact same samples
+  sample_names <- with(meta_filtered, paste(Scientific_name, Organ, Sample, sep = "."))
+  expr_filtered <- expr_data[, colnames(expr_data) %in% sample_names]
+  
+  # 3. Reorder metadata to match expression matrix columns (CRITICAL STEP)
+  meta_filtered <- meta_filtered[match(colnames(expr_filtered), sample_names), ]
+  rownames(meta_filtered) <- meta_filtered$Sample_Name # Use your sample ID column
+  
+  # 4. Calculate species means for the selected groups
+  species_to_keep <- unique(meta_filtered$Scientific_name)
+  species_means <- t(apply(expr_filtered, 1, function(gene_expr) {
+    tapply(gene_expr, INDEX = meta_filtered$Scientific_name, FUN = mean)
+  }))
+  species_means <- species_means[, species_to_keep, drop = FALSE] # Keep only the species in our contrast
+  
+  # 5. Prepare trait data frame (one row per species)
+  trait_df <- unique(meta_filtered[, c("Scientific_name", "Group")])
+  rownames(trait_df) <- trait_df$Scientific_name
+  trait_df <- trait_df[species_to_keep, ] # Reorder to match species_means columns
+  trait_df$Group <- factor(trait_df$Group, levels = c(group1, group2)) # Re-level factor
+  
+  # 6. Subset the phylogeny to only include the species in this contrast
+  phy_sub <- keep.tip(phylogeny, species_to_keep)
+  # Reorder trait_df to match the order of tips in the pruned tree
+  trait_df <- trait_df[phy_sub$tip.label, ]
+  species_means <- species_means[, phy_sub$tip.label] # Reorder expression matrix to match tree
+  
+  # 7. Initialize results dataframe
+  results_df <- data.frame(
+    Gene = rownames(expr_filtered),
+    pvalue = NA,
+    coefficient = NA,
+    stringsAsFactors = FALSE
+  )
+  
+###
+  # 8. Run phylolm for each gene
+
+
+
+# Modify your loop to handle these cases:
+ for (i in 1:nrow(species_means)) {
+  gene_data <- data.frame(
+    Expression = species_means[i, ],
+    Group = trait_df$Group,
+    row.names = rownames(trait_df)
+  )
+  
+  # First try the lambda model
+  result <- tryCatch({
+    model <- phylolm(Expression ~ Group, data = gene_data, phy = phy_sub, model = "lambda")
+    c(summary(model)$coefficients[paste0("Group", group2), "p.value"],
+      summary(model)$coefficients[paste0("Group", group2), "Estimate"])
+  }, warning = function(w) {
+    # If warning, try BM model instead
+    tryCatch({
+      model <- phylolm(Expression ~ Group, data = gene_data, phy = phy_sub, model = "BM")
+      c(summary(model)$coefficients[paste0("Group", group2), "p.value"],
+        summary(model)$coefficients[paste0("Group", group2), "Estimate"])
+    }, error = function(e) {
+      c(NA, NA) # If both fail, return NA
+    })
+  }, error = function(e) {
+    c(NA, NA) # If initial model fails, return NA
+  })
+  
+  results_df$pvalue[i] <- result[1]
+  results_df$coefficient[i] <- result[2]
+}
+
+}
+
+
+# Assume 'phy' is your full phylogenetic tree from Step 2 in the previous answer
+# Run the analyses for Liver
+DE_BMAL_vs_REF <- run_phylo_DE(meta_subset, expr_subset, tissue = "Liver", group1 = "REF", group2 = "BMAL", phylogeny = phy)
+DE_ELLSM_vs_REF <- run_phylo_DE(meta_subset, expr_subset, tissue = "Liver", group1 = "REF", group2 = "ELLSM", phylogeny = phy)
+
+# Inspect the top results for each contrast
+head(DE_BMAL_vs_REF[DE_BMAL_vs_REF$padj < 0.05, ])
+head(DE_ELLSM_vs_REF[DE_ELLSM_vs_REF$padj < 0.05, ])
+
+
+```
+
+
+```{r}
+# For ELLSM vs REF comparison
+sig_genes_ellsm <- DE_ELLSM_vs_REF[DE_ELLSM_vs_REF$padj < 0.05, ]
+
+# Separate up and down regulated
+upregulated_ellsm <- sig_genes_ellsm[sig_genes_ellsm$coefficient > 0, ]
+downregulated_ellsm <- sig_genes_ellsm[sig_genes_ellsm$coefficient < 0, ]
+
+sig_genes_ellsm
+upregulated_ellsm
+downregulated_ellsm
+# Save to files
+write.csv(upregulated_ellsm, "C:/Users/dell/Documents/Analysis_Evo/PGLS_DE/ELLSM_Upreg_LiverGenes.csv", row.names = FALSE)
+write.csv(downregulated_ellsm, "C:/Users/dell/Documents/Analysis_Evo/PGLS_DE/ELLSM_Downreg_LiverGenes.csv", row.names = FALSE)
+
+# Do the same for BMAL vs REF if needed
+sig_genes_bmal <- DE_BMAL_vs_REF[DE_BMAL_vs_REF$padj < 0.05, ]
+upregulated_bmal <- sig_genes_bmal[sig_genes_bmal$coefficient > 0, ]
+downregulated_bmal <- sig_genes_bmal[sig_genes_bmal$coefficient < 0, ]
+
+write.csv(upregulated_bmal, "C:/Users/dell/Documents/Analysis_Evo/PGLS_DE/BMAL_Upreg_LiverGenes.csv", row.names = FALSE)
+write.csv(downregulated_bmal, "C:/Users/dell/Documents/Analysis_Evo/PGLS_DE/BMAL_Downreg_LiverGenes.csv", row.names = FALSE)
+```
+
+
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.

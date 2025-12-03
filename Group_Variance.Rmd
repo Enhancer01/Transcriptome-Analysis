@@ -1,0 +1,815 @@
+---
+title: ""
+output: html_notebook
+---
+
+```{r}
+#BiocManager::install("variancePartition")
+#BiocManager::install("BiocParallel")
+library(variancePartition)
+library(tidyr)
+library(lme4)
+library(lmerTest)
+library(ggplot2)
+library(ggrepel)
+library(readr)
+library(readxl)
+library(tibble)
+library(org.Hs.eg.db)
+
+dt <- load("C:/Users/dell/Downloads/Expression_Matrix.RData")
+dt 
+str(metainfo)
+head(rawdata)
+table(metainfo$Scientific_name)
+head(bc_rpkm_tmm_log2_data)
+
+```
+
+
+
+```{r}
+# ===============================
+# Parameters
+# ===============================
+target_species <- c(
+  "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", # BMAL
+  "Heterocephalus_glaber", "Myotis_brandtii",# ELLSM
+   "Mus_musculus", "Canis_lupus", "Capra_hircus"              # Reference
+)
+
+#"Cryptomys_damarensis",
+#"Rhinolophus_ferrumequinum", 
+library(variancePartition)
+library(dplyr)
+library(ggplot2)
+
+# 1. Filter for your target species
+meta_filtered <- metainfo %>%
+  filter(Scientific_name %in% target_species) %>%
+  mutate(Group = case_when(
+    Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", 
+                          "Balaenoptera_borealis") ~ "BMAL",
+    Scientific_name %in% c("Heterocephalus_glaber",
+                          "Myotis_brandtii") ~ "ELLSM",
+    TRUE ~ "Reference"
+  ))
+
+#"Cryptomys_damarensis",
+# 2. Match expression data
+samples_to_keep <- paste(meta_filtered$Scientific_name, 
+                         meta_filtered$Organ, 
+                         meta_filtered$Sample, sep = ".")
+expr_filtered <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% samples_to_keep]
+
+# 3. Prepare metadata with proper row names
+rownames(meta_filtered) <- samples_to_keep
+
+# 4. Specify variance partitioning model
+form <- ~ (1|Group) + (1|Scientific_name) + (1|Organ) + (1|Sequencing_platform)
+
+# 5. Run variancePartition (on subset of genes for efficiency)
+set.seed(123)
+gene_subset <- sample(1:nrow(expr_filtered), 1000)  # Random 1000 genes
+varPart <- fitExtractVarPartModel(expr_filtered[gene_subset, ], form, meta_filtered)
+
+
+# 6. Visualize results
+plotVarPart(sortCols(varPart)) +
+  ggtitle("Variance Partitioning: Longevity-Associated Species") +
+  theme(axis.text.x = element_text(angle=45, hjust=1))
+
+
+
+#########test##################
+
+# 5. Run variancePartition (on subset of genes for efficiency)
+set.seed(125)
+gene_subset2 <- sample(1:nrow(expr_filtered), 7000)  # Random 7000 genes
+varPart2 <- fitExtractVarPartModel(expr_filtered[gene_subset2, ], form, meta_filtered)
+
+
+# 6. Visualize results
+plotVarPart(sortCols(varPart2)) +
+  ggtitle("Variance Partitioning: Longevity-Associated Species") +
+  theme(axis.text.x = element_text(angle=45, hjust=1))
+
+```
+
+SAVE PLOT 
+```{r}
+
+# Create the plot
+vp_plot <- plotVarPart(sortCols(varPart2)) +
+  ggtitle("Variance Partitioning: Longevity-Associated Species") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# Save as high-resolution PNG
+ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/variance_partitioning_plot.png", 
+       plot = vp_plot,
+       width = 10, 
+       height = 8,
+       dpi = 600)
+
+# Save as PDF for publication quality
+ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/variance_partitioning_plot.pdf", 
+       plot = vp_plot,
+       width = 10, 
+       height = 8)
+
+# For manuscript figures
+ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/variance_partitioning_high_res.png",
+       plot = vp_plot,
+       width = 6, height = 4, units = "in", dpi = 600)
+
+
+vp_plot2 <- plotVarPart(sortCols(varPart2)) +
+  ggtitle("Variance Partitioning: Longevity-Associated Species") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12),
+    axis.text.y = element_text(size = 12),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+  )
+
+ggsave("variance_partitioning_styled.png", plot = vp_plot2)
+
+# Custom color palette
+custom_colors <- c("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd")
+
+
+
+
+# Create a list of plots for each organ
+organ_plots <- list()
+
+for(organ in names(organ_varPart)) {
+  organ_plots[[organ]] <- plotVarPart(sortCols(organ_varPart[[organ]])) +
+    ggtitle(paste("Variance Partitioning:", organ)) +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+}
+
+# Save all organ plots
+for(organ in names(organ_plots)) {
+  ggsave(paste0("variance_partitioning_", organ, ".png"), 
+         plot = organ_plots[[organ]],
+         width = 10, height = 8)
+}
+
+```
+
+
+BMAL vs REF && ELLSM vs REF
+
+```{r}
+# ===============================
+# Parameters
+# ===============================
+target_species <- c(
+  "Balaena_mysticetus", "Balaenoptera_acutorostrata", "Balaenoptera_borealis", # BMAL
+  "Cryptomys_damarensis", "Heterocephalus_glaber", "Myotis_brandtii",# ELLSM
+   "Mus_musculus", "Canis_lupus", "Capra_hircus"              # Reference
+)
+
+#"Rhinolophus_ferrumequinum", 
+library(variancePartition)
+library(dplyr)
+library(ggplot2)
+
+# 1. Filter for your target species
+meta_filtered <- metainfo %>%
+  filter(Scientific_name %in% target_species) %>%
+  mutate(Group = case_when(
+    Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", 
+                          "Balaenoptera_borealis") ~ "BMAL",
+    Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber",
+                          "Myotis_brandtii") ~ "ELLSM",
+    TRUE ~ "Reference"
+  ))
+
+# For BMAL vs Reference only
+meta_bmal_ref <- meta_filtered %>% filter(Group %in% c("BMAL", "Reference"))
+# Then run variancePartition on this subset
+
+# For ELLSM vs Reference only  
+meta_ellsm_ref <- meta_filtered %>% filter(Group %in% c("ELLSM", "Reference"))
+# Then run variancePartition on this subset
+
+
+# 2. Match expression data
+samples_to_keep <- paste(meta_ellsm_ref$Scientific_name, 
+                         meta_ellsm_ref$Organ, 
+                         meta_ellsm_ref$Sample, sep = ".")
+expr_filtered <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% samples_to_keep]
+
+# 3. Prepare metadata with proper row names
+rownames(meta_ellsm_ref) <- samples_to_keep
+
+# 4. Specify variance partitioning model
+form <- ~ (1|Group) + (1|Scientific_name) + (1|Organ) + (1|Sequencing_platform)
+
+# 5. Run variancePartition (on subset of genes for efficiency)
+set.seed(123)
+gene_subset <- sample(1:nrow(expr_filtered), 1000)  # Random 1000 genes
+varPart <- fitExtractVarPartModel(expr_filtered[gene_subset, ], form, meta_ellsm_ref)
+
+
+# 6. Visualize results
+plotVarPart(sortCols(varPart)) +
+  ggtitle("Variance Partitioning: Longevity-Associated Species") +
+  theme(axis.text.x = element_text(angle=45, hjust=1))
+
+
+```
+
+
+
+
+
+```{r}
+# Summary statistics
+summary(varPart$Group)       # Variance from longevity classification
+summary(varPart$Scientific_name) # Variance from species-specific effects
+
+
+# Summary statistics
+summary(varPart2$Group)       # Variance from longevity classification
+summary(varPart2$Scientific_name) # Variance from species-specific effects
+
+
+
+# Compare organs
+varPart_brain <- varPart[meta_filtered$Organ == "Brain", ]
+varPart_liver <- varPart[meta_filtered$Organ == "Liver", ]
+varPart_kidney <- varPart[meta_filtered$Organ == "Kidney", ]
+
+# Find genes where Group explains >30% variance
+#group_specific_genes <- varPart[varPart$Group > 0.3, ]
+
+# Find genes where longevity group explains substantial variance
+longevity_genes <- varPart[varPart$Group > 0.15, ]  # >25% variance explained
+longevity_genes <- longevity_genes[order(-longevity_genes$Group), ]
+
+# Top 10 genes with strongest longevity association
+top_longevity_genes <- head(longevity_genes, 50)
+print(top_longevity_genes)
+
+# Convert Ensembl IDs to gene symbols for interpretation
+library(org.Hs.eg.db)
+longevity_genes$Symbol <- mapIds(org.Hs.eg.db,
+                                    keys = rownames(longevity_genes),
+                                    keytype = "ENSEMBL",
+                                    column = "SYMBOL")
+
+
+print(longevity_genes)
+
+
+#writeLines(longevity_genes$Symbol, "C:/Users/dell/Documents/Analysis_Evo/groupVariance/group_explained_15%_var_genes.txt")
+
+```
+
+
+VISUALIZATION OF LONGEVITY SPECIFIC GENES
+
+```{r}
+library(ggplot2)
+library(reshape2)
+
+
+# Take the top longevity-influenced genes
+top_varGenes <- varPart[order(-varPart$Group), ] %>% head(30)  
+top_varGenes$Gene <- rownames(top_varGenes)
+
+
+# Convert Ensembl IDs to gene symbols for interpretation
+#library(org.Hs.eg.db)
+top_varGenes$Symbol <- mapIds(org.Hs.eg.db,
+                                    keys = rownames(top_varGenes),
+                                    keytype = "ENSEMBL",
+                                    column = "SYMBOL")
+
+
+print(top_varGenes$Symbol)
+
+
+# Add highlight
+top_varGenes$highlight <- ifelse(top_varGenes$Symbol %in% c("PRAP1", "XRCC2"), "highlight", "other")
+
+ggplot(top_varGenes, aes(x = reorder(Symbol, Group), y = Group, fill = highlight)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  scale_fill_manual(values = c("highlight" = "red", "other" = "gray")) +
+  labs(
+    title = "Variance Explained by Longevity Group",
+    y = "Proportion of Variance",
+    x = "Gene"
+  ) +
+  theme_minimal(base_size = 14)
+
+
+
+
+
+
+
+
+
+
+# Prepare data for plotting
+varPart_melt <- melt(varPart[, c("Group", "Scientific_name", "Residuals")])
+
+ggplot(varPart_melt, aes(x = variable, y = value, fill = variable)) +
+  geom_violin(alpha = 0.7) +
+  geom_boxplot(width = 0.1, fill = "white") +
+  labs(title = "Variance Components Distribution",
+       x = "Variance Component",
+       y = "Fraction Variance Explained") +
+  theme_minimal()
+
+
+
+```
+
+
+
+TO VISUALIZE THE GENES WITH >15% VARIANCE [ top genes]
+
+```{r}
+
+# 1. Filter for kidney samples only
+meta_kidney <- meta_filtered[meta_filtered$Organ == "Kidney", ]        #Kidney
+expr_kidney <- expr_filtered[, colnames(expr_filtered) %in% rownames(meta_kidney)]
+
+# 2. Extract the top 50 longevity-associated genes
+top_longevity_genes <- varPart[varPart$Group > 0.15, ]  # Genes with >15% variance explained
+top_longevity_genes <- top_longevity_genes[order(-top_longevity_genes$Group), ]  # Sort by variance explained
+top_50_genes <- head(top_longevity_genes, 12)  # Select top 50 genes
+
+# 3. Get the expression data for these genes in kidney only
+longevity_expr_kidney <- expr_kidney[rownames(expr_kidney) %in% rownames(top_50_genes), ]
+
+# 4. Add gene symbols for better interpretation
+library(org.Hs.eg.db)
+gene_symbols <- mapIds(org.Hs.eg.db,
+                      keys = rownames(longevity_expr_kidney),
+                      keytype = "ENSEMBL",
+                      column = "SYMBOL")
+
+# Check for genes that couldn't be mapped
+na_indices <- which(is.na(gene_symbols))
+if(length(na_indices) > 0) {
+  message("The following ENSEMBL IDs couldn't be mapped to gene symbols:")
+  print(rownames(longevity_expr_kidney)[na_indices])
+  
+  # Keep ENSEMBL IDs for genes without symbols
+  gene_symbols[na_indices] <- rownames(longevity_expr_kidney)[na_indices]
+}
+
+# Replace ENSEMBL IDs with gene symbols in row names
+rownames(longevity_expr_kidney) <- gene_symbols
+# 5. Create a heatmap with group annotations for kidney samples
+library(pheatmap)
+
+# Prepare annotation data for kidney samples only
+annotation_col <- data.frame(
+  Group = meta_kidney$Group,
+  Species = meta_kidney$Scientific_name
+)
+rownames(annotation_col) <- rownames(meta_kidney)
+
+# Create color palettes
+group_colors <- c("ELLSM" = "#E41A1C", "BMAL" = "#377EB8", "Reference" = "#4DAF4A")
+species_colors <- rainbow(length(unique(meta_kidney$Scientific_name)))
+names(species_colors) <- unique(meta_kidney$Scientific_name)
+
+# Z-score normalization for better visualization
+expr_scaled <- t(scale(t(longevity_expr_kidney)))
+
+
+#BiocManager::install("ComplexHeatmap")
+library(ComplexHeatmap)
+library(circlize)
+
+
+
+# 6. Save the heatmap
+#ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/kidney_longevity_genes_heatmap_LIVER.png", width = 12, height = 10, dpi = 600)
+
+# 7. Create a summary table of the top 50 genes
+library(dplyr)
+
+
+# Open a PDF device with custom dimensions
+pdf("C:/Users/dell/Documents/Analysis_Evo/groupVariance/longevity_genes_heatmap_kidney123.pdf", 
+   width = 16, height = 20)
+
+# Italicize gene symbols for row labels
+rownames(expr_scaled) <- paste0("italic('", rownames(expr_scaled), "')")
+# Italicize species names for column labels
+col_labels <- paste0("italic('", annotation_col$Species, "')")
+
+
+# Create the heatmap
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         annotation_colors = list(Group = group_colors, Species = species_colors),
+         show_rownames = TRUE,
+         fontsize_row = 9,
+         fontsize_col = 8,
+         main = "Top Longevity-Associated Genes in the Kidney",
+         color = colorRampPalette(c("blue", "white", "red"))(100),
+         clustering_method = "complete",
+         cellheight = 15,
+         cellwidth = 12,
+         labels_col = parse(text = col_labels), 
+         labels_row = parse(text = rownames(expr_scaled))   # <-- key line
+)
+
+# Close the PDF device
+dev.off()
+
+
+```
+
+
+top 12 - 15 genes
+```{r}
+
+
+# 1. Filter for kidney samples only
+meta_kidney <- meta_filtered[meta_filtered$Organ == "Kidney", ]        #Kidney #Liver
+expr_kidney <- expr_filtered[, colnames(expr_filtered) %in% rownames(meta_kidney)]
+
+# 2. Extract the top 50 longevity-associated genes
+top_longevity_genes <- varPart[varPart$Group > 0.15, ]  # Genes with >15% variance explained
+top_longevity_genes <- top_longevity_genes[order(-top_longevity_genes$Group), ]  # Sort by variance explained
+top_50_genes <- head(top_longevity_genes, 12)  # Select top 50 genes
+
+# 3. Get the expression data for these genes in kidney only
+longevity_expr_kidney <- expr_kidney[rownames(expr_kidney) %in% rownames(top_50_genes), ]
+
+# 4. Add gene symbols for better interpretation
+
+gene_symbols <- mapIds(org.Hs.eg.db,
+                      keys = rownames(longevity_expr_kidney),
+                      keytype = "ENSEMBL",
+                      column = "SYMBOL")
+
+
+
+
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Select top 12 genes (change 12 -> 15 if you want)
+top_n_genes <- head(top_longevity_genes, 12)
+
+# Subset expression data
+longevity_expr_small <- expr_kidney[rownames(expr_kidney) %in% rownames(top_n_genes), ]
+
+# Add gene symbols again (to avoid rownames loss)
+gene_symbols_small <- mapIds(org.Hs.eg.db,
+                             keys = rownames(longevity_expr_small),
+                             keytype = "ENSEMBL",
+                             column = "SYMBOL")
+
+# Replace NA with ENSEMBL IDs
+na_idx <- which(is.na(gene_symbols_small))
+if(length(na_idx) > 0) {
+  gene_symbols_small[na_idx] <- rownames(longevity_expr_small)[na_idx]
+}
+rownames(longevity_expr_small) <- gene_symbols_small
+
+# Z-score normalization across samples
+expr_scaled <- t(scale(t(longevity_expr_small)))
+
+# Convert to long format for ggplot
+plot_data <- as.data.frame(expr_scaled) %>%
+  tibble::rownames_to_column("Gene") %>%
+  pivot_longer(-Gene, names_to = "Sample", values_to = "Expression") %>%
+  left_join(
+    meta_kidney %>% 
+      dplyr::select(Sample, Group),
+    by = c("Sample" = "Sample")
+  )
+
+# Colors for groups
+group_colors <- c("ELLSM" = "#E41A1C", "BMAL" = "#377EB8", "Reference" = "#4DAF4A")
+
+# Plot heatmap in ggplot
+ggplot(plot_data, aes(x = Sample, y = Gene, fill = Expression)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) +
+  facet_grid(~Group, scales = "free_x", space = "free_x") +
+  theme_minimal(base_size = 14) +
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1, size = 10),
+    axis.text.y = element_text(size = 12, face = "italic"),
+    strip.text.x = element_text(size = 12, face = "bold"),
+    panel.grid = element_blank()
+  ) +
+  labs(title = "Top 12 Longevity-Associated Genes in Kidney Tissue",
+       x = "Samples", y = "Genes")
+
+
+```
+
+
+```{r }
+# Save high-resolution image
+ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/liver_top12_longevity_genes_heatmap.png",
+       width = 12, height = 8, dpi = 600)
+
+```
+
+
+
+
+```{r}
+pheatmap(expr_scaled,
+         annotation_col = annotation_col,
+         annotation_colors = list(Group = group_colors, Species = species_colors),
+         labels_col = parse(text = col_labels),    # italicized species names
+         labels_row = parse(text = rownames(expr_scaled)),  # italicized gene symbols
+         show_rownames = TRUE,
+         fontsize_row = 9,
+         fontsize_col = 8,
+         main = "Top Longevity-Associated Genes in the Brain",
+         color = colorRampPalette(c("blue", "white", "red"))(100),
+         clustering_method = "complete",
+         cellheight = 15,
+         cellwidth = 12
+)
+
+
+
+```
+
+
+```{r}
+
+# 6. Create a summary table with expression statistics
+library(dplyr)
+
+# Prepare expression summary by group
+# Prepare expression summary by group
+
+
+# Convert Sample to character in meta_filtered
+meta_filtered$Sample <- as.character(meta_filtered$Sample)
+
+# Now run the expression summary code
+expr_summary <- longevity_expr %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column("ENSEMBL") %>%
+  pivot_longer(-ENSEMBL, names_to = "Sample", values_to = "Expression") %>%
+  left_join(meta_filtered %>% dplyr::select(Sample, Group), by = "Sample") %>%
+  group_by(ENSEMBL, Group) %>%
+  summarise(
+    Mean_Expression = mean(Expression),
+    SD_Expression = sd(Expression),
+    .groups = "drop"
+  ) %>%
+  left_join(
+    top_longevity_genes %>% 
+      as.data.frame() %>% 
+      dplyr::select(Group_Variance = Group) %>% 
+      tibble::rownames_to_column("ENSEMBL"),
+    by = "ENSEMBL"
+  ) %>%
+  left_join(
+    data.frame(ENSEMBL = names(gene_symbols), Symbol = gene_symbols),
+    by = "ENSEMBL"
+  ) %>%
+  arrange(-Group_Variance, ENSEMBL, Group)
+
+
+# Save the summary table
+#write.csv(expr_summary, "C:/Users/dell/Documents/Analysis_Evo/groupVariance/longevity_genes_expression_summary.csv", row.names = FALSE)
+
+
+
+```
+
+
+
+
+```{r }
+
+#df_long <- read_csv()
+# 7. Create boxplots for top 12 genes
+library(ggplot2)
+library(gridExtra)
+library(biomaRt)
+library(org.Hs.eg.db)
+
+# Get top 12 genes by variance explained
+top_12_genes <- head(rownames(top_longevity_genes), 12)
+
+# Prepare data for plotting
+plot_data <- longevity_expr[top_12_genes, ] %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column("ENSEMBL") %>%
+  pivot_longer(-ENSEMBL, names_to = "Sample", values_to = "Expression") %>%
+  # Fix the join - convert Sample to character and use proper select syntax
+  left_join(
+    meta_filtered %>% 
+      mutate(Sample = as.character(Sample)) %>% 
+      dplyr::select(Sample, Group), 
+    by = "Sample"
+  ) %>%
+  left_join(
+    data.frame(ENSEMBL = names(gene_symbols), Symbol = gene_symbols),
+    by = "ENSEMBL"
+  )
+
+
+
+# Create individual boxplots
+plot_list <- lapply(unique(plot_data$ENSEMBL), function(gene) {
+  gene_data <- plot_data[plot_data$ENSEMBL == gene, ]
+  gene_symbol <- unique(gene_data$Symbol)
+  variance <- top_longevity_genes[gene, "Group"]
+  
+  ggplot(gene_data, aes(x = Group, y = Expression, fill = Group)) +
+    geom_boxplot() +
+    scale_fill_manual(values = group_colors) +
+    labs(title = paste0(gene_symbol, " (", round(variance*100, 1), "%)"),
+         y = "Expression Level") +
+    theme_minimal() +
+    theme(legend.position = "none",
+          axis.text.x = element_text(angle = 45, hjust = 1))
+})
+
+# Arrange plots in a grid
+grid_plot <- do.call(grid.arrange, c(plot_list, ncol = 4))
+ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/longevity_genes_boxplots_new1.png", grid_plot, width = 16, height = 12, dpi = 600)
+
+ggsave("C:/Users/dell/Documents/Analysis_Evo/groupVariance/longevity_genes_boxplots_new1.pdf", grid_plot, width = 16)
+
+```
+
+
+```{r}
+# After variancePartition, focus LMM on promising genes
+#group_important_genes <- rownames(varPart)[varPart$Group > 0.14]
+#expr_group_genes <- expr_filtered[group_important_genes, ]
+
+
+
+
+
+library(lme4)
+library(lmerTest)
+library(broom.mixed)
+library(foreach)
+library(doParallel)
+library(dplyr)
+library(tidyr)
+
+
+target_species <- c(
+  "Balaena_mysticetus",  "Balaenoptera_borealis", # BMAL
+  "Heterocephalus_glaber", "Myotis_brandtii",# ELLSM
+   "Mus_musculus", "Canis_lupus", "Capra_hircus"              # Reference
+)
+
+#"Cryptomys_damarensis",
+#"Rhinolophus_ferrumequinum", 
+#"Balaenoptera_acutorostrata",
+
+
+# 1. Prepare your data
+
+
+# 1. Filter for your target species
+meta_filtered <- metainfo %>%
+  filter(Scientific_name %in% target_species) %>%
+  mutate(Group = case_when(
+    Scientific_name %in% c("Balaena_mysticetus", "Balaenoptera_acutorostrata", 
+                          "Balaenoptera_borealis") ~ "BMAL",
+    Scientific_name %in% c("Cryptomys_damarensis", "Heterocephalus_glaber",
+                          "Myotis_brandtii") ~ "ELLSM",
+    TRUE ~ "Reference"
+  ))
+
+
+
+# Create sample IDs that match expression matrix column names
+meta_filtered$SampleID <- paste(meta_filtered$Scientific_name, 
+                                meta_filtered$Organ, 
+                                meta_filtered$Sample, sep = ".")
+
+# Filter expression matrix
+expr_filtered <- bc_rpkm_tmm_log2_data[, colnames(bc_rpkm_tmm_log2_data) %in% meta_filtered$SampleID]
+
+# Set up parallel processing to speed up computation
+cl <- makeCluster(detectCores() - 1)  # Use all but one core
+registerDoParallel(cl)
+
+# 2. Run global LMM analysis
+# This will take a long time for a full expression matrix
+lmm_global_results <- foreach(gene = rownames(expr_filtered), .combine = rbind, 
+                             .packages = c("lme4", "lmerTest", "broom.mixed", "dplyr")) %dopar% {
+  # Extract expression values for this gene
+  gene_expr <- as.numeric(expr_filtered[gene, ])
+  
+  # Create data frame for this gene
+  gene_df <- data.frame(
+    Expression = gene_expr,
+    SampleID = colnames(expr_filtered)
+  )
+  
+  # Merge with metadata
+  gene_df <- gene_df %>%
+    left_join(meta_filtered, by = "SampleID")
+  
+  # Fit LMM
+  fit <- tryCatch({
+    lmer(Expression ~ Group + (1 | Scientific_name), data = gene_df)
+  }, error = function(e) {
+    return(NULL)
+  })
+  
+  if(is.null(fit)) {
+    return(data.frame(
+      Gene = gene,
+      p_value = NA,
+      Formula = "Failed to fit",
+      Convergence = FALSE
+    ))
+  }
+  
+  # Check convergence
+  conv <- ifelse(is.null(fit@optinfo$conv$lme4$code), TRUE, FALSE)
+  
+  # Extract model summary
+  sum_fit <- summary(fit)
+  anova_result <- anova(fit)
+  
+  # Extract coefficients
+  coefs <- broom.mixed::tidy(fit)
+  group_coefs <- coefs %>% 
+    filter(term != "(Intercept)" & !grepl("Scientific_name", term))
+  
+  # Return results
+  data.frame(
+    Gene = gene,
+    p_value = anova_result$`Pr(>F)`[1],
+    Formula = "Expression ~ Group + (1 | Scientific_name)",
+    Convergence = conv,
+    ELLSM_vs_Ref = ifelse("GroupELLSM" %in% group_coefs$term, 
+                         group_coefs$estimate[group_coefs$term == "GroupELLSM"], NA),
+    BMAL_vs_Ref = ifelse("GroupBMAL" %in% group_coefs$term, 
+                        group_coefs$estimate[group_coefs$term == "GroupBMAL"], NA)
+  )
+}
+
+# Stop parallel cluster
+stopCluster(cl)
+
+# 3. Process results
+# Adjust p-values for multiple testing
+lmm_global_results <- lmm_global_results %>%
+  mutate(p_adj = p.adjust(p_value, method = "BH"))
+
+# Add gene symbols
+library(org.Hs.eg.db)
+lmm_global_results$Symbol <- mapIds(org.Hs.eg.db,
+                                   keys = lmm_global_results$Gene,
+                                   keytype = "ENSEMBL",
+                                   column = "SYMBOL")
+
+# Sort by significance
+lmm_global_results <- lmm_global_results %>%
+  arrange(p_adj, p_value)
+
+# 4. Save results
+write.csv(lmm_global_results, "global_lmm_results_all_genes.csv", row.names = FALSE)
+
+# 5. Summary statistics
+cat("Global LMM analysis completed.\n")
+cat("Number of genes analyzed:", nrow(lmm_global_results), "\n")
+cat("Number of significant genes (p_adj < 0.05):", 
+    sum(lmm_global_results$p_adj < 0.05, na.rm = TRUE), "\n")
+cat("Number of genes that failed to converge:", 
+    sum(!lmm_global_results$Convergence, na.rm = TRUE), "\n")
+```
+
+
+```{r}
+
+# Save detailed results
+#write.csv(detailed_lmm_results, "detailed_lmm_results_high_variance_genes.csv", row.names = FALSE)
+```
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Ctrl+Alt+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Ctrl+Shift+K* to preview the HTML file).
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.
